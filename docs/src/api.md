@@ -1,11 +1,12 @@
 # 画面が読む API
 
-今は骨の段で、在る道は `/healthz` と、代わりの画面の file だけ。画面が読む `/api/…`（resource-scheduler の今の様子を、server が読んで画面の形にして返す道）は、次の段で足す。
+今は読みの段で、在る道は、画面が読む `/api/board`（resource-scheduler の今の様子を、server が読んで控え、画面の形にして返す道）と、`/healthz` と、代わりの画面の file。今の画面（代わりの 1 枚）は、まだ `/api/board` を読まない（読む画面は、次の段で足す）。
 
-どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
+resource-scheduler には server が聞く。これから足す画面は、ブラウザから同じ源の `/api/board` だけを読む。どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
 
 | 道 | 中身 |
 |---|---|
+| `GET /api/board` | resource-scheduler の今の様子（今の状態・load・線の値・割り当て・回・頼みの列・知らせ・自動の範囲・過ぎた分）。下の節 |
 | `GET /healthz` | resource-scheduler-view 自身が生きているか（版・今の時刻）。resource-scheduler には聞かない |
 | `GET /` | 代わりの画面の HTML（[画面](screen.md)） |
 | `GET /app.css` | その style |
@@ -13,8 +14,272 @@
 
 - ここに無い道は 404（`/index.html`・`/healthz/` も）。アクセス制御は、無い道の前でも効く。
 - `HEAD` は、`GET` と同じ状態と header で、本文だけが無い。
-- `Accept-Encoding: gzip` の付いた問いには、道の答え（`/healthz` の JSON と画面の file）を gzip で返す。アクセス制御の層が断る答えは縮めない。
+- `Accept-Encoding: gzip` の付いた問いには、道の答え（`/api/board`・`/healthz` の JSON と画面の file）を gzip で返す。アクセス制御の層が断る答えは縮めない。
 - どの答えにも（断る答えにも）、`X-Content-Type-Options: nosniff` と `Referrer-Policy: no-referrer` を付ける。
+
+## `GET /api/board`
+
+resource-scheduler の読む操作 8 つ（`GetState`・`GetLines`・`ListPermits`・`ListRuns`・`ListAsks`・`ListNotices`・`GetScope`・`ListHistory`）の答えを、1 つの答えに組んで返す。引数は無い（URL の引数は読まない）。型は `application/json`。
+
+- **節ごとに、読めた中身か訳を持つ**: resource-scheduler の一部（か全て）が読めなくても、状態は 200 で、読めた節はそのまま出す。読めなかった節は、訳を持つ（下の「節の形」）。resource-scheduler が止まっていても 200 で、全ての節が訳を持つ。
+- **時刻は全て UNIX のミリ秒**。
+- **運ばない物**: 回の folder・命令の全文・process の番号は、答えに入れない（運ぶのは、命令の形 `shape` まで）。
+- **決まった字はそのまま運ぶ**: 種・流し方・状態などの字は、resource-scheduler の字のまま（`cargo`・`permit`・`waiting` など）。resource-scheduler が後から足した字も、落とさずに運ぶ。
+- **無い欄は書かない**: 下の表で「在れば」と書いた欄は、値が無ければ欄ごと無い。
+- 読むだけの道。`POST` などの書く method は、アクセス制御の層が 405 で断る（`Origin` が付いていれば 403。下の「アクセス制御」）。
+
+### 答え
+
+作り物のデータの例（割り当て 1 つ・その内の回 1 つ。頼みの列・知らせ・過ぎた分は空で、線の値は resource-scheduler がまだ受けていない時）。
+
+```json
+{
+  "asOf": 1798797785000,
+  "state": {
+    "state": "ready",
+    "data": {
+      "at": 1798797780000,
+      "usable": true,
+      "load1": 3.5,
+      "cores": 10,
+      "usedCores": 2.5,
+      "memoryPressure": 1,
+      "sources": [
+        {"name": "host", "status": "fresh", "seconds": 12},
+        {"name": "process", "status": "missing"}
+      ],
+      "containers": [{"name": "example.box", "cores": 0.5}],
+      "processes": [{"name": "example-process", "cores": 1.25}]
+    }
+  },
+  "load": [
+    {"at": 1798797770000, "load1": 3.25},
+    {"at": 1798797785000, "load1": 3.5}
+  ],
+  "lines": {"state": "failed", "data": {"key": "lines-not-set"}},
+  "permits": {
+    "state": "ready",
+    "data": [
+      {
+        "id": 7,
+        "key": "member-a",
+        "project": "example",
+        "what": "見本の試験",
+        "from": 1798797600000,
+        "until": 1798798500000,
+        "light": true,
+        "raw": false,
+        "holdsPushes": false,
+        "kinds": ["cargo"],
+        "runs": 3
+      }
+    ]
+  },
+  "runs": {
+    "state": "ready",
+    "data": [
+      {
+        "id": "run-0000-0001",
+        "key": "member-a",
+        "project": "example",
+        "kind": "cargo",
+        "mode": "permit",
+        "at": 1798797660000,
+        "permit": 7,
+        "permitFrom": 1798797600000,
+        "light": true,
+        "shape": "cargo test --locked",
+        "load1": 3.5,
+        "idle": false,
+        "stuck": false,
+        "beat": 1798797690000
+      }
+    ]
+  },
+  "asks": {"state": "ready", "data": []},
+  "notices": {"state": "ready", "data": []},
+  "auto": {
+    "state": "ready",
+    "data": {
+      "on": true,
+      "kinds": ["cargo", "vitest"],
+      "maxMinutes": 20,
+      "maxRuns": 8,
+      "maxPer30": 8,
+      "loadBelow": 20,
+      "pollSeconds": 30,
+      "keeperWaitMinutes": 30
+    }
+  },
+  "past": {
+    "state": "ready",
+    "data": {"from": 1798796585000, "until": 1798797785000, "permits": [], "runs": []}
+  }
+}
+```
+
+| 欄 | 形 | 中身 | 読む操作 |
+|---|---|---|---|
+| `asOf` | 時刻 | 答えを組んだ時刻（resource-scheduler-view の時計） | — |
+| `state` | 節 | 今の状態（load・コア・計測の新しさ）。いちばん新しく読んだ物 | `GetState` |
+| `load` | 並び（節でない） | 1 分の load の、直近 60 分の点（古い順。`at` は読んだ時刻で resource-scheduler-view の時計、`load1` は値）。読めなかった回と、load の無かった回の点は無い | `GetState` を読むたびに 1 点 |
+| `lines` | 節 | 線の値（割り当てと回を判じる数） | `GetLines` |
+| `permits` | 節（並び） | 空けていない割り当て（resource-scheduler の並びのまま） | `ListPermits` |
+| `runs` | 節（並び） | 流れている回 | `ListRuns` |
+| `asks` | 節（並び） | 頼みの列 | `ListAsks` |
+| `notices` | 節（並び） | 知らせ | `ListNotices` |
+| `auto` | 節 | 自動の割り当ての入り切り（`on`）と、その範囲 | `GetScope` |
+| `past` | 節 | 過ぎた分（直近 20 分の窓に掛かる割り当てと回。空けた割り当て・消した割り当て・終わった回を含む） | `ListHistory` |
+
+### 節の形
+
+節は、読めた時と読めなかった時で、同じ 2 つの欄（`state` と `data`）を持つ。
+
+```json
+{"state": "ready", "data": []}
+```
+
+```json
+{"state": "failed", "data": {"key": "upstream-returned", "values": {"status": 503}}}
+```
+
+- `ready` の `data` は、その節の中身（下の「節の中身」）。
+- `failed` の `data` は、読めなかった訳。訳の鍵（`key`）と、差し込む値（`values`。無ければ欄ごと無い）で、人に見せる字は server が組まない（画面が、選んだ言語で組む）。
+
+| 訳の鍵 | わけ | 値 |
+|---|---|---|
+| `upstream-unreachable` | resource-scheduler につながらない | — |
+| `upstream-slow` | 4 秒（操作 1 つごと。つなぐ・送る・答えを読み終えるまで）で答えが揃わない | — |
+| `upstream-returned` | 2xx でない状態が返った | `status`（HTTP の状態の数） |
+| `upstream-unreadable` | 答えを読めない（JSON の形が違う・要る欄が無い・Key や id が空・時刻が入らないか 0・数が負。線の値では、`maxMinutes`・`lightMax`・`loadLimit` が 0 の時も） | — |
+| `lines-not-set` | resource-scheduler が、線の値をまだ受けていない（`lines` の節だけ） | — |
+
+- 訳には、聞く先の URL と、resource-scheduler の誤りの字を入れない。詳しい字（聞く先・操作の名・誤り）は、server の記録（stdout）に 1 行残る（答えの本文の字は、記録にも出さない）。
+- 並びの節は、1 つでも読めない物が在れば、節ごと `failed`（途中までの並びは返さない）。
+
+### 控える長さ
+
+server は、読んだ答えを memory に控え、控えが新しい間は resource-scheduler に聞き直さない。
+
+| 節 | 控える長さ | 読む時 |
+|---|---|---|
+| `permits`・`runs`・`asks`・`notices`・`auto`・`past` | 5 秒（6 つを一緒に読み直す） | `/api/board` が読まれた時に、控えが古ければ |
+| `lines` | 60 秒 | 同じ |
+| `state`（と `load` の点） | 15 秒 | `/api/board` が読まれていなくても、15 秒ごとに読む |
+
+- 聞けなかった答え（訳）も、同じ長さ控える（止まっている resource-scheduler に、聞き続けない）。
+- `load` は、resource-scheduler が過去の値を持たないので、server が 15 秒ごとの値を貯める。持つのは直近 60 分で、memory の中だけ（server を止めれば消え、起こした直後は点が少ない）。
+- `past` の窓は、読み直した時刻から前の 20 分（`from` と `until` に出る）。窓より前に始まり、窓の中で終わった回も入る（resource-scheduler には 2 時間前から聞き、窓に掛かる物に絞る）。窓より前に空いた割り当て・終わった回は入らない。
+- resource-scheduler には、`Host: 127.0.0.1` を付け、`Origin` を付けずに聞く。待つのは操作 1 つごとに 4 秒までで、送り直さない。
+
+### 節の中身
+
+どの表も、「在れば」と書いた欄のほかは、いつも在る。
+
+`state`（今の状態）:
+
+| 欄 | 中身 |
+|---|---|
+| `at` | resource-scheduler が、値の新しさを見た時刻 |
+| `usable` | 判じに使ってよいか（出どころが全て新しく、値が全て在る） |
+| `load1` | 1 分の load average（在れば） |
+| `cores` | コアの数（在れば） |
+| `usedCores` | 使っているコアの数（1 分の平均。在れば） |
+| `memoryPressure` | memory pressure の段（在れば） |
+| `sources` | 値の出どころごとの新しさ。`name`（`host`・`container`・`pressure`・`process`）・`status`（`fresh`・`stale`・`future`・`missing`）・`seconds`（取れてからの秒。`future` なら、先に進んでいる秒。在れば） |
+| `containers`・`processes` | container の名ごと・process の名ごとの、使っているコアの数（`name` と `cores`。多い順） |
+| `metricsError` | 計測に聞けなかった訳の鍵（`unreachable`・`timeout`・`returned`・`unreadable`。在れば） |
+
+`lines`（線の値。どれも数）:
+
+| 欄 | 中身 |
+|---|---|
+| `maxMinutes` | 1 つの割り当ての長さの上限（分） |
+| `maxAheadHours` | 先の割り当てを置ける長さ（時間） |
+| `loadLimit` | これ以上の load では割り当てない・始めない |
+| `shortSeconds`・`shortWindowMinutes`・`shortCount`・`shortLoad` | 短い物の長さの上限（秒）・数える窓（分）・窓の内の数の上限・これ以上の load では流さない線 |
+| `handLimit` | 手で流す同じ種の本数の上限 |
+| `runningMaxMinutes` | 終わりの知らせの無い回を、流れていると読む長さの上限（分） |
+| `lightMax`・`lightLoad`・`lightStopLoad`・`lightRunSeconds` | 軽い割り当ての、重ねてよい数・重ねる時の load の線・重なる回を止める load の線・内の回の長さの上限（秒） |
+| `maxRuns`・`per30Minutes` | 割り当ての内の回数の上限と、回数を数える窓（分） |
+| `blenderRunSeconds` | Blender の回の長さの上限（秒） |
+
+`permits` の 1 つ（CPU の割り当て。`past.permits` も同じ形）:
+
+| 欄 | 中身 |
+|---|---|
+| `id` | resource-scheduler が付けた番号（`past.permits` には無い） |
+| `key`・`project`・`what` | 割り当てを受けるメンバーの Key・project・何を流すか |
+| `from`・`until` | 始まりと終わりの時刻 |
+| `light`・`raw`・`holdsPushes` | 軽い割り当てか・素で打つ印・push を待たせる印 |
+| `kinds` | 種（空なら、種を絞らない） |
+| `runs`・`per30` | 割り当ての内の回数の上限・30 分の内の回数の上限（在れば） |
+| `heldUntil` | 終わりの後も、流れている回が在るので空けない時刻（在れば。`past.permits` には無い） |
+| `removed`・`removedHow` | 消した時刻と、消した訳の字（在れば。`past.permits` だけ） |
+
+`runs` の 1 つ（回。CPU 負荷の高い命令 1 度の流し。`past.runs` も同じ形）:
+
+| 欄 | 中身 |
+|---|---|
+| `id`・`key`・`project` | 回の id・メンバーの Key・project |
+| `role` | 役（在れば） |
+| `kind`・`mode` | 種の字（`cargo`・`vitest` など）と、流し方（`permit`・`short`・`raw`・`push`） |
+| `at` | 始めた時刻 |
+| `permit`・`permitFrom` | 割り当ての内の回なら、その割り当ての番号と始まり（在れば。`past.runs` には `permit` が無く、Key と `permitFrom` で割り当てを名指す） |
+| `light` | 軽い割り当ての内の回か |
+| `shape` | 命令の形 |
+| `load1` | 流す前の 1 分の load（`past.runs` で記録に無ければ 0） |
+| `idle`・`stuck` | 組み終えて binary を流しているだけの回か・止めきれなかった process がまだ居るか |
+| `beat` | いちばん新しい心拍の時刻（在れば） |
+| `unknown` | 心拍が切れて、流れているか分からないと見られた時刻（在れば。`past.runs` には無い） |
+| `ended`・`endedHow`・`seconds`・`status`・`stopped` | 終わった時刻・終わり方の字（`end`・`gone`）・長さ（秒）・終了コード・命令が止めた訳（どれも、在れば） |
+
+`asks` の 1 つ（頼み）:
+
+| 欄 | 中身 |
+|---|---|
+| `id`・`key`・`project`・`what` | 頼みの id・メンバーの Key・project・何を流すか |
+| `minutes` | 頼んだ長さ（分） |
+| `light` | 軽い割り当てで流せる形か |
+| `kinds` | 種 |
+| `runs`・`per30` | 回数の上限（在れば） |
+| `state` | 状態（`waiting`・`placed`・`withdrawn`・`expired`） |
+| `keeper` | 環境の受け持ちの判じを待っているか |
+| `hold` | 自動では今割り当てない訳の字（在れば） |
+| `outside` | 範囲の外になる訳の字の並び（無ければ空） |
+| `load1`・`judgedAt` | 最後の判じに使った 1 分の load と、その時刻（在れば） |
+| `askedAt`・`seenAt` | 頼んだ時刻と、最後に聞きに来た時刻 |
+| `permitId` | 置いた割り当ての番号（在れば） |
+| `auto` | 自動で置いたか |
+
+`notices` の 1 つ（知らせ。環境の受け持ちに見てほしい出来事）:
+
+| 欄 | 中身 |
+|---|---|
+| `id` | 番号 |
+| `kind` | 種類の字（`runOverCap`・`askExpired`・`runUnknown`） |
+| `at` | 控えた時刻 |
+| `key` | 関わるメンバーの Key（在れば） |
+| `run`・`permit`・`ask` | 関わる回の id・割り当ての番号・頼みの id（在れば） |
+
+`auto`（自動の割り当て）:
+
+| 欄 | 中身 |
+|---|---|
+| `on` | 効かせているか |
+| `kinds` | 自動で割り当ててよい種 |
+| `maxMinutes`・`maxRuns`・`maxPer30` | 自動で割り当てる長さ（分）・回数・30 分の内の回数の上限 |
+| `loadBelow` | 割り当てる時の load の線（これ以上なら割り当てない） |
+| `pollSeconds` | 頼んだ側が聞き直しに来る間隔の上限（秒） |
+| `keeperWaitMinutes` | 環境の受け持ちの判じを待つ頼みを、列に残す長さ（分） |
+
+`past`（過ぎた分）:
+
+| 欄 | 中身 |
+|---|---|
+| `from`・`until` | 読んだ窓の始まりと終わり（20 分） |
+| `permits` | 窓に掛かる割り当て（上の `permits` の形） |
+| `runs` | 窓に掛かる回（上の `runs` の形） |
 
 ## `GET /healthz`
 
@@ -57,7 +322,7 @@ host（resource-scheduler-view を動かす環境）の中からの、読む要�
 | 答えの頭までに 5 秒を超える | 503 | `Unavailable` | `errors.tooSlow.seconds` |
 
 - 見る順は、`Host` → `Origin` と method → 時間切れ → 本文の上限。
-- 405 の答えには `Allow: GET, HEAD` を付ける。書く道は無い。
+- 405 の答えには `Allow: GET, HEAD` を付ける。書く道は無い（`/api/board` も読むだけ）。
 - `Host`・`Origin`・method で断った要求は、記録（stdout）に 1 行残す（訳・method・道・`Host`・`Origin`）。問い合わせごとの行は出さない。
 
 ## 断る答えの形

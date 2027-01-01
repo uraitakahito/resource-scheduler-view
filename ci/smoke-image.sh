@@ -69,6 +69,11 @@ grep -qi '^content-type: text/css' < <(tr -d '\r' <"$tmp/css-head.txt") || ng "/
 curl -fsS -D "$tmp/icon-head.txt" -o /dev/null "$url/favicon.svg"
 grep -qix 'content-type: image/svg+xml' < <(tr -d '\r' <"$tmp/icon-head.txt") || ng "/favicon.svg の型が image/svg+xml でない"
 test "$(code "$url/no/such")" = 404
+# 画面が読む道: 呼ぶ先（resource-scheduler）がつながらなくても 200 で、節ごとに訳を持つ（container の中に、呼ぶ先は居ない）。
+curl -fsS -o "$tmp/board.json" "$url/api/board"
+jq -e '[.state, .lines, .permits, .runs, .asks, .notices, .auto, .past]
+  | all(.state == "failed" and .data.key == "upstream-unreachable")' "$tmp/board.json" >/dev/null ||
+  ng "/api/board が、つながらない呼ぶ先の訳を返さない"
 
 # 止める合図（SIGTERM）で、自分から終わるか（PID 1 は受け口が無いと合図を無視し、docker が 10 秒後に SIGKILL で落とす:
 # 終わりの code が 137 になる）。起こし直しても答える。
@@ -77,10 +82,10 @@ test "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0 || ng "SIGTERM で
 docker start "$name"
 up | tee "$tmp/healthz.json"
 jq -e '.status == "ok"' "$tmp/healthz.json" >/dev/null
-# 起きた時の行に、版と待ち受ける所が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
+# 起きた時の行に、版・待ち受ける所・聞く先が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
 logs=$(mktemp)
 docker logs "$name" >"$logs" 2>&1
-grep -q "resource-scheduler-view .* listen=0.0.0.0:8825$" "$logs" || ng "起きた時の行が無い"
+grep -q "resource-scheduler-view .* listen=0.0.0.0:8825 upstream=http://127.0.0.1:8812$" "$logs" || ng "起きた時の行が無い"
 grep -q 'signal SIGTERM' "$logs" || ng "SIGTERM を受けた行が無い"
 rm -f "$logs"
 echo "image は動く: ${image}"

@@ -1,5 +1,5 @@
 //! resource-scheduler-view の server を起こす binary（resource-scheduler-view-server）。
-//! - 設定は環境変数（[`resource_scheduler_view::config`]）。待ち受けられないなら、訳を出して起きない。
+//! - 設定は環境変数（[`resource_scheduler_view::config`]）。形が違う・待ち受けられないなら、訳を出して起きない。
 //! - 記録は stdout だけ（resource-scheduler-view は data も volume も持たない）。使い方は stderr に出す。
 //! - 止める合図（SIGTERM・SIGINT）で新しい問い合わせを断り、走っている物を終えてから閉じる。
 use std::process::ExitCode;
@@ -27,12 +27,11 @@ async fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str =
-    "使い方: resource-scheduler-view-server（環境変数 RESOURCE_SCHEDULER_VIEW_LISTEN で起きる）";
+const USAGE: &str = "使い方: resource-scheduler-view-server（環境変数 RESOURCE_SCHEDULER_VIEW_LISTEN・RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL で起きる）";
 
 /// 起きて、止める合図まで受け続ける。
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
-    let settings = Settings::from_env();
+    let settings = Settings::from_env()?;
     // container の中では PID 1 になる。PID 1 は、受け口を作らないと止める合図を無視する。
     // 合図が来たら新しい問い合わせを断り、走っている物を終えてから閉じる。
     // 受け口は、待ち受ける前に作る。起きた行を見てすぐ合図を送る物（試験など）の合図も、受けてから閉じる（受け口の無い
@@ -48,12 +47,16 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             )
         })?;
     // 待ち受けた所を出す（port を 0 にして空いた port を取らせた時も、取れた port が読める）。
+    // 聞く先（resource-scheduler）には、起きる時には聞かない（画面が読む時に聞く）。
     tracing::info!(
-        "{NAME} {} listen={}",
+        "{NAME} {} listen={} upstream={}",
         env!("CARGO_PKG_VERSION"),
         listener.local_addr()?,
+        settings.upstream.url(),
     );
-    let app = resource_scheduler_view::app();
+    let app = resource_scheduler_view::app_with(resource_scheduler_view::Config::from_settings(
+        &settings,
+    ));
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             let name = tokio::select! {

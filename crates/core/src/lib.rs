@@ -3,6 +3,13 @@
 //! ここには、native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない。今の時刻は、呼ぶ側が渡す）。
 //!
 //! - [`NAME`]・[`VERSION`]: 製品の名と版。
+//! - [`text`] は、画面に出す字（訳の鍵と値。server が答えに書き、画面が選んだ言語で組む）。
+//! - [`section`] は、答えの節ごとの成否（読めた中身か、読めなかった訳）。
+//! - [`board`] は、`GET /api/board` の答え（resource-scheduler の今の様子）と、load の直近の点の覚え方。
+
+pub mod board;
+pub mod section;
+pub mod text;
 
 /// 製品の名（画面の題・記録の行に出す字）。
 pub const NAME: &str = "resource-scheduler-view";

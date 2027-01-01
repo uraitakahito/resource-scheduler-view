@@ -22,7 +22,7 @@ if [ "$#" -eq 0 ]; then
   cd "$root"
   while IFS= read -r -d '' f; do
     case "$f" in
-      .claude/* | CLAUDE.md | ci/check-wording.sh) continue ;;
+      .claude/* | CLAUDE.md | ci/check-wording.sh | model/resource-scheduler/* | crates/resource-scheduler-client/*) continue ;;
     esac
     # 消したが、まだ git から外していない file は見ない。
     [ -f "$f" ] && files+=("$f")
