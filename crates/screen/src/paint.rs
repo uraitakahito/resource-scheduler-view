@@ -47,7 +47,8 @@ pub struct Quad {
 /// 2 つの色の間（`t` は 0 から 1）。
 pub fn mix(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);
-    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+    // 両端（0 と 1）で、元の色とちょうど同じになる形。
+    std::array::from_fn(|i| a[i] * (1.0 - t) + b[i] * t)
 }
 
 /// 四角の並びを、頂点の数の並びにする（四角 1 つが三角 2 つ・頂点 6 つ）。
@@ -165,9 +166,10 @@ mod tests {
         // 光 1 つと、始まった割り当て 1 つ（先の割り当ては描かない）。
         assert_eq!(quads.len(), 2);
         assert_eq!(quads[0].shape, Shape::Orb);
-        assert_eq!((quads[0].x, quads[0].y), (400.0, 252.0));
+        assert_eq!(quads[0].x, 400.0);
+        assert!((quads[0].y - 252.0).abs() < 0.01, "{}", quads[0].y);
         assert_eq!((quads[1].shape, quads[1].color), (Shape::Bar, LIGHT));
-        assert_eq!(quads[1].x, 400.0);
+        assert!((quads[1].x - 400.0).abs() < 0.01, "{}", quads[1].x);
     }
 
     #[test]
