@@ -9,7 +9,7 @@
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-board`・`data-permits`・
 //!   `data-upcoming`・`data-runs`・`data-asks`・`data-notices`・`data-load`・`data-quads`・`data-ring-*`・`data-lanes-*`・`data-road-*`。ブラウザの試験が読む）。
 //! - 絵に動く物（脈・粒）が在る間は、毎秒 20 こままで描き直す（`prefers-reduced-motion` なら動かさない）。
-//! - 奥行きの道では、絵を掴んで動かすと目の向きが替わり、2 度続けて押すと戻る（`pointerdown`・`pointermove`・`dblclick`）。
+//! - 奥行きの道では、絵を掴んで動かすと目の向きが替わり、2 度続けて押すと戻る（`pointerdown`・`pointermove`・`dblclick`）。掴むのは 1 本の指だけで、描き直すのは次のこま。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
@@ -46,8 +46,10 @@ struct Shell {
     still: bool,
     /// 奥行きの道の、目の向き。
     eye: Eye,
-    /// 絵を掴んでいる間の、前の指の位置。
-    held: Option<(f32, f32)>,
+    /// 絵を掴んでいる間の、掴んだ指（pointer の番号）と、その前の位置。
+    held: Option<(i32, f32, f32)>,
+    /// 目の向きが替わった（次のこまで描き直す）。
+    turned: bool,
 }
 
 type Shared = Rc<RefCell<Shell>>;
@@ -90,6 +92,7 @@ pub fn start() -> Result<(), JsValue> {
             .is_some_and(|query| query.matches()),
         eye: Eye::default(),
         held: None,
+        turned: false,
     }));
     render(&shell);
     reload(&shell);
@@ -137,8 +140,13 @@ pub fn start() -> Result<(), JsValue> {
         let (shell, canvas) = (shell.clone(), canvas.clone());
         move |event: PointerEvent| {
             let mut shell = shell.borrow_mut();
-            if shell.screen.view == View::Road && event.button() == 0 {
-                shell.held = Some((event.client_x() as f32, event.client_y() as f32));
+            // 掴むのは 1 本の指だけ（掴んでいる間の、ほかの指は受けない）。
+            if shell.screen.view == View::Road && event.button() == 0 && shell.held.is_none() {
+                shell.held = Some((
+                    event.pointer_id(),
+                    event.client_x() as f32,
+                    event.client_y() as f32,
+                ));
                 // 指が canvas の外へ出ても、離すまで追う。
                 let _ = canvas.set_pointer_capture(event.pointer_id());
             }
@@ -150,22 +158,36 @@ pub fn start() -> Result<(), JsValue> {
         let shell = shell.clone();
         move |event: PointerEvent| {
             let mut shell = shell.borrow_mut();
-            let Some((x, y)) = shell.held else {
+            let Some((id, x, y)) = shell.held else {
                 return;
             };
+            if id != event.pointer_id() {
+                return;
+            }
+            // 離した知らせが届かなかった時（釦がもう押されていない）と、見方が替わった時は、掴みを解く。
+            if event.buttons() & 1 == 0 || shell.screen.view != View::Road {
+                shell.held = None;
+                return;
+            }
             let at = (event.client_x() as f32, event.client_y() as f32);
             shell.eye = shell.eye.turned(at.0 - x, at.1 - y);
-            shell.held = Some(at);
-            paint(&mut shell);
+            shell.held = Some((id, at.0, at.1));
+            // 描き直すのは、次のこま（動かすたびには描かない）。
+            shell.turned = true;
         }
     });
     canvas.add_event_listener_with_callback("pointermove", moved.as_ref().unchecked_ref())?;
     moved.forget();
-    let up = Closure::<dyn FnMut()>::new({
+    let up = Closure::<dyn FnMut(PointerEvent)>::new({
         let shell = shell.clone();
-        move || shell.borrow_mut().held = None
+        move |event: PointerEvent| {
+            let mut shell = shell.borrow_mut();
+            if shell.held.is_some_and(|held| held.0 == event.pointer_id()) {
+                shell.held = None;
+            }
+        }
     });
-    for name in ["pointerup", "pointercancel"] {
+    for name in ["pointerup", "pointercancel", "lostpointercapture"] {
         canvas.add_event_listener_with_callback(name, up.as_ref().unchecked_ref())?;
     }
     up.forget();
@@ -364,6 +386,12 @@ fn vertices(scene: &Scene) -> Vec<f32> {
 
 /// 動きの 1 こま。動く物が在る時だけ、絵を描き直す（字と `data-` の欄は、読み直した時に書く）。
 fn frame(shell: &mut Shell) {
+    // 目の向きが替わっていたら、字も合わせて描き直す（動きを抑える時も）。
+    if shell.turned {
+        shell.turned = false;
+        paint(shell);
+        return;
+    }
     if shell.still || !shell.scene.animated {
         return;
     }

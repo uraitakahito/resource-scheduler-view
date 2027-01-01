@@ -45,6 +45,10 @@ const DASH: f64 = 1.0 / 40.0;
 /// Key の字を出す奥行きの上限（これより奥は、字が重なる）。
 const LABEL_REACH: f32 = GATE + REACH * 0.8;
 
+/// 割り当ての外の回の粒を、横に並べる数（越えたら、奥へ折り返す）と、折り返す段の上限（越えた粒は、最後の段に重ねる）。
+const OUTSIDE_ACROSS: usize = 3;
+const OUTSIDE_ROWS: usize = 4;
+
 const WHITE: Color = [0.85, 0.92, 1.0, 1.0];
 
 /// 目の向き（ラジアン）。`yaw` は右が正、`pitch` は上が正。0 なら、道の先をまっすぐ見る。
@@ -527,21 +531,31 @@ pub fn road(input: &Input, eye: Eye) -> Scene {
         .into_iter()
         .flatten()
         .filter(|run| run.ended.is_none());
-    let mut outside = 0;
+    let mut outside = 0usize;
     for (n, run) in running.enumerate() {
         scene.runs += 1;
         let inside = run.permit.and_then(|id| boxes.iter().find(|b| b.0 == id));
-        let (x, y, color) = match inside {
-            Some(&(_, x, top)) => (x, top + 0.2, WHITE),
+        let (x, y, z, color) = match inside {
+            Some(&(_, x, top)) => (x, top + 0.2, GATE, WHITE),
+            // 道の左の肩に 3 つずつ並べ、多ければ奥へ折り返す（canvas の外へ出さない）。
             None => {
+                let (across, row) = (
+                    outside % OUTSIDE_ACROSS,
+                    (outside / OUTSIDE_ACROSS).min(OUTSIDE_ROWS - 1),
+                );
                 outside += 1;
-                (-HALF - 0.05 - 0.16 * outside as f32, 0.2, CALM)
+                (
+                    -HALF - 0.21 - 0.16 * across as f32,
+                    0.2,
+                    GATE + 0.45 * row as f32,
+                    CALM,
+                )
             }
         };
         // ゆっくり上下に揺れる。
         let sway = (input.seconds * 1.6 + n as f64 * 1.3).sin() as f32 * 0.03;
         let lift = if input.seconds > 0.0 { sway } else { 0.0 };
-        if let Some((x, y, depth)) = camera.project([x, y + lift, GATE]) {
+        if let Some((x, y, depth)) = camera.project([x, y + lift, z]) {
             let pulse = if input.seconds > 0.0 { 3.0 } else { 0.0 };
             scene
                 .quads
@@ -706,6 +720,33 @@ mod tests {
         assert_eq!(scene.quads.len(), 1);
         assert!(scene.patches.iter().all(|p| p.shape == Shape::Bar));
         assert!(scene.labels.iter().all(|l| l.kind == "tick"));
+    }
+
+    #[test]
+    fn 割り当ての外の回が多くても_粒は道の左の肩から離れない() {
+        let mut board = board();
+        if let Section::Ready(runs) = &mut board.runs {
+            let mut run = runs[0].clone();
+            run.permit = None;
+            *runs = (0..40)
+                .map(|n| {
+                    let mut run = run.clone();
+                    run.id = format!("run-{n}");
+                    run
+                })
+                .collect();
+        }
+        board.state = Section::Failed(Text::new("upstream-slow"));
+        let scene = road(&input(&board), Eye::default());
+        assert_eq!(scene.runs, 40);
+        let orbs: Vec<_> = scene
+            .quads
+            .iter()
+            .filter(|q| q.shape == Shape::Orb)
+            .collect();
+        assert_eq!(orbs.len(), 40);
+        // 全ての粒が、canvas の内の、道の真ん中より左に在る。
+        assert!(orbs.iter().all(|q| q.x > 0.0 && q.x < 500.0));
     }
 
     #[test]
