@@ -103,7 +103,10 @@ impl Reader {
                     return;
                 };
                 let mut sampled = reader.sampled.lock().await;
-                reader.sample(&mut sampled).await;
+                // 起きてすぐの問い合わせが先に読んでいたら、重ねて読まない（間の半分より新しい控えは、そのまま使う）。
+                if sampled.read.is_none_or(|at| at.elapsed() >= every / 2) {
+                    reader.sample(&mut sampled).await;
+                }
             }
         });
     }
