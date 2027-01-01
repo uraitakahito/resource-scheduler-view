@@ -33,6 +33,7 @@ js-sys = "0.3"
 # 同じ源の /api/board を読む fetch（Response。待つ上限は AbortSignal・RequestInit）・canvas と WebGL2（HtmlCanvasElement・WebGl2RenderingContext ほか）。
 web-sys = { version = "0.3", features = [
   "AbortSignal",
+  "CssStyleDeclaration",
   "Document",
   "DomStringMap",
   "Element",
@@ -42,6 +43,7 @@ web-sys = { version = "0.3", features = [
   "HtmlCanvasElement",
   "HtmlElement",
   "Location",
+  "MediaQueryList",
   "MouseEvent",
   "Navigator",
   "Node",

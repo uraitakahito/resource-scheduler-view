@@ -23,8 +23,18 @@ test('入口は時計の輪で、/api/board を読み、一覧に全ての節を
   await expect(body(page)).toHaveAttribute('data-asks', String(board.asks.data.length));
   await expect(body(page)).toHaveAttribute('data-notices', '1');
   await expect(body(page)).toHaveAttribute('data-load', /^\d+\.\d$/);
-  // 絵: load の光 1 つと、今の割り当ての四角 2 つ。
-  await expect(body(page)).toHaveAttribute('data-quads', '3');
+  // 時計の輪: 輪 2 本（線の値の lightMax）・弧にした割り当て 4 つ（今の 2 つ・先の 1 つ・過ぎた 1 つ。55 分先の 1 つは
+  // 針の先の 45 分の外）・頼みの点線 2 つ・回の粒 3 つ。
+  await expect(body(page)).toHaveAttribute('data-ring-tracks', '2');
+  await expect(body(page)).toHaveAttribute('data-ring-permits', '4');
+  await expect(body(page)).toHaveAttribute('data-ring-asks', '2');
+  await expect(body(page)).toHaveAttribute('data-ring-runs', '3');
+  expect(Number(await body(page).getAttribute('data-quads'))).toBeGreaterThan(20);
+  // 絵に重ねた字: 目盛り 4 つ・割り当ての Key 4 つ・頼みの Key 2 つ・中心の load。
+  await expect(page.locator('#labels .tag-tick')).toHaveText(['00', '15', '30', '45']);
+  await expect(page.locator('#labels .tag-key')).toHaveCount(4);
+  await expect(page.locator('#labels .tag-ask')).toHaveText(['member-g', 'member-h']);
+  await expect(page.locator('#labels .tag-load')).toHaveText(/^\d+\.\d$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
   // 一覧の節の並びと、数。
   await expect(page.locator('#list section')).toHaveCount(8);
@@ -75,6 +85,10 @@ test('見方の tab を押すと、読み込み直さずに見方と URL が替�
   await expect(body(page)).toHaveAttribute('data-view', 'lanes');
   await expect(body(page)).toHaveAttribute('data-board', 'ready');
   await expect(page.locator('#list section')).toHaveCount(8);
+  // 時間の帯の絵は、まだ下地（load の光 1 つと、今の割り当ての四角 2 つ）。輪の物と、輪に重ねる字は無い。
+  await expect(body(page)).toHaveAttribute('data-quads', '3');
+  await expect(body(page)).toHaveAttribute('data-ring-permits', '');
+  await expect(page.locator('#labels .tag')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
 

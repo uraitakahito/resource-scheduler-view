@@ -2,12 +2,12 @@
 //!
 //! 位置は canvas の CSS の px（左上が原点、下へ y が増える）。頂点の並びは [`FLOATS`]（`glow.vert` の location の順）。
 //!
-//! 今の絵は、どの見方も同じ下地（[`base`]）: 真ん中に load の光（線に近いほど大きく、赤へ寄る）、その下に今の割り当ての
+//! 時間の帯の絵は、まだ下地（[`base`]）だけ（時計の輪は `ring.rs`）: 真ん中に load の光（線に近いほど大きく、赤へ寄る）、その下に今の割り当ての
 //! 四角（軽い割り当ては細く、重い割り当ては太い）。見方ごとの絵は、この部品で後から描く。
 use resource_scheduler_view_core::board::Board;
 
-/// 頂点 1 つの数の数: 位置 2・四角の中の位置 2・色 4・形と明滅 2。
-pub const FLOATS: usize = 10;
+/// 頂点 1 つの数の数: 位置 2・四角の中の位置 2・色 4・形と明滅 2・弧 4。
+pub const FLOATS: usize = 14;
 
 /// 地の色（暗い青）。
 pub const NIGHT: [f32; 3] = [0.035, 0.045, 0.075];
@@ -29,6 +29,21 @@ pub enum Shape {
     Bar,
     /// 丸い光: 真ん中ほど明るい。
     Orb,
+    /// 弧: 四角の真ん中を中心にした輪の一部（[`Quad::arc`]）。幅 0 の弧は、中心から外へ向く線（針）になる。
+    Arc,
+    /// 点線の弧。
+    Dashed,
+}
+
+/// 弧の形。角は、上（12 時）が 0 で時計回りのラジアン。半径は、四角の半分の幅を 1 とした比。
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Arc {
+    /// 始まりの角（0 以上 2π 未満）。
+    pub from: f32,
+    /// 始まりから時計回りに進む角（0 以上 2π 以下）。
+    pub sweep: f32,
+    pub inner: f32,
+    pub outer: f32,
 }
 
 /// 光る四角 1 つ（真ん中と、半分の幅・高さ）。
@@ -40,8 +55,10 @@ pub struct Quad {
     pub half_h: f32,
     pub color: Color,
     pub shape: Shape,
-    /// ゆっくり明滅させる（動かして描く見方が使う。下地は使わない）。
-    pub pulse: bool,
+    /// 明滅の速さ（ラジアン毎秒。0 なら明滅しない）。
+    pub pulse: f32,
+    /// 弧の形（[`Shape::Arc`]・[`Shape::Dashed`] の時だけ読む）。
+    pub arc: Arc,
 }
 
 /// 2 つの色の間（`t` は 0 から 1）。
@@ -66,11 +83,14 @@ pub fn floats(quads: &[Quad]) -> Vec<f32> {
         let shape = match q.shape {
             Shape::Bar => 0.0,
             Shape::Orb => 1.0,
+            Shape::Arc => 2.0,
+            Shape::Dashed => 3.0,
         };
         for (u, v) in CORNERS {
             out.extend([q.x + u * q.half_w, q.y + v * q.half_h, u, v]);
             out.extend(q.color);
-            out.extend([shape, f32::from(u8::from(q.pulse))]);
+            out.extend([shape, q.pulse]);
+            out.extend([q.arc.from, q.arc.sweep, q.arc.inner, q.arc.outer]);
         }
     }
     out
@@ -95,7 +115,8 @@ pub fn base(board: &Board, width: f32, height: f32) -> Vec<Quad> {
             half_h: radius,
             color: mix(CALM, HOT, pressure),
             shape: Shape::Orb,
-            pulse: false,
+            pulse: 0.0,
+            arc: Arc::default(),
         });
     }
     // 今の割り当ての四角（始まった物だけ。横に並べる）。
@@ -115,7 +136,8 @@ pub fn base(board: &Board, width: f32, height: f32) -> Vec<Quad> {
             half_h: unit * if permit.light { 0.018 } else { 0.04 },
             color: if permit.light { LIGHT } else { HEAVY },
             shape: Shape::Bar,
-            pulse: false,
+            pulse: 0.0,
+            arc: Arc::default(),
         });
     }
     quads
@@ -138,14 +160,17 @@ mod tests {
             half_h: 3.0,
             color: [0.1, 0.2, 0.3, 0.4],
             shape: Shape::Orb,
-            pulse: true,
+            pulse: 1.0,
+            arc: Arc::default(),
         };
         let out = floats(&[quad]);
         assert_eq!(out.len(), 6 * FLOATS);
         // 初めの頂点は左上。
         assert_eq!(
             &out[..FLOATS],
-            [8.0, 17.0, -1.0, -1.0, 0.1, 0.2, 0.3, 0.4, 1.0, 1.0]
+            [
+                8.0, 17.0, -1.0, -1.0, 0.1, 0.2, 0.3, 0.4, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0
+            ]
         );
         // 3 つ目は右下。
         assert_eq!(&out[2 * FLOATS..2 * FLOATS + 4], [12.0, 23.0, 1.0, 1.0]);

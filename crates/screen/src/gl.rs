@@ -50,8 +50,8 @@ impl Painter {
         let buffer = gl.create_buffer().ok_or("buffer を作れない")?;
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&buffer));
         let stride = (FLOATS * 4) as i32;
-        // 位置・四角の中の位置・色・形と明滅（glow.vert の location の順）。
-        for (location, size, offset) in [(0, 2, 0), (1, 2, 2), (2, 4, 4), (3, 2, 8)] {
+        // 位置・四角の中の位置・色・形と明滅・弧（glow.vert の location の順）。
+        for (location, size, offset) in [(0, 2, 0), (1, 2, 2), (2, 4, 4), (3, 2, 8), (4, 4, 10)] {
             gl.enable_vertex_attrib_array(location);
             gl.vertex_attrib_pointer_with_i32(location, size, Gl::FLOAT, false, stride, offset * 4);
         }
@@ -92,6 +92,15 @@ impl Painter {
         self.canvas
             .set_height((height * scale).floor().max(1.0) as u32);
         self.css = (width, height);
+        let bytes: Vec<u8> = floats.iter().flat_map(|f| f.to_le_bytes()).collect();
+        self.gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.buffer));
+        self.gl
+            .buffer_data_with_u8_array(Gl::ARRAY_BUFFER, &bytes, Gl::DYNAMIC_DRAW);
+        self.count = (floats.len() / FLOATS) as i32;
+    }
+
+    /// 描く物だけを替える（大きさはそのまま。動きの 1 こまごとに呼ぶ）。
+    pub fn update(&mut self, floats: &[f32]) {
         let bytes: Vec<u8> = floats.iter().flat_map(|f| f.to_le_bytes()).collect();
         self.gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.buffer));
         self.gl
