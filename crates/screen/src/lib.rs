@@ -8,9 +8,10 @@
 //! - [`state`]: 画面の状態（見方・読みの頼みと答え・`data-` の欄）。[`words`]: 字（日本語と英語の小さな表）。
 //! - wasm の時だけ: `web`（ブラウザの入口 `start`・fetch・出来事・履歴）・`page`（HTML の字）・`gl`（WebGL2）。
 //!
-//! 見方ごとの絵（輪・帯）は、まだ無い。今の絵は、どの見方も同じ下地（load の光と、今の割り当ての四角）。
+//! 見方ごとの絵: [`ring`]（時計の輪）・[`lanes`]（時間の帯）。
 #[cfg(target_arch = "wasm32")]
 mod gl;
+pub mod lanes;
 pub mod list;
 #[cfg(target_arch = "wasm32")]
 mod page;

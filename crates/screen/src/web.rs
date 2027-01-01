@@ -21,8 +21,9 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{Element, Event, HtmlCanvasElement, MouseEvent};
 
 use crate::gl::Painter;
+use crate::lanes::lanes;
 use crate::page::Page;
-use crate::paint::{base, floats};
+use crate::paint::floats;
 use crate::ring::{Input, Scene, ring};
 use crate::state::{FETCH_TIMEOUT_MS, Failure, REFRESH_MS, Screen, View};
 use crate::words::Lang;
@@ -257,20 +258,18 @@ fn picture(shell: &Shell, (width, height): (f32, f32), now: f64) -> Scene {
     let Some(board) = shell.screen.board() else {
         return Scene::default();
     };
+    let input = Input {
+        board,
+        width,
+        height,
+        now: now as i64,
+        offset_minutes: offset(),
+        seconds: if shell.still { 0.0 } else { now / 1000.0 },
+        load: shell.load,
+    };
     match shell.screen.view {
-        View::Ring => ring(&Input {
-            board,
-            width,
-            height,
-            now: now as i64,
-            offset_minutes: offset(),
-            seconds: if shell.still { 0.0 } else { now / 1000.0 },
-            load: shell.load,
-        }),
-        View::Lanes => Scene {
-            quads: base(board, width, height),
-            ..Scene::default()
-        },
+        View::Ring => ring(&input),
+        View::Lanes => lanes(&input),
     }
 }
 
@@ -297,9 +296,9 @@ fn paint(shell: &mut Shell) {
     write(shell);
 }
 
-/// 動きの 1 こま。動く物が在る時計の輪だけ、絵を描き直す（字と `data-` の欄は、読み直した時に書く）。
+/// 動きの 1 こま。動く物が在る時だけ、絵を描き直す（字と `data-` の欄は、読み直した時に書く）。
 fn frame(shell: &mut Shell) {
-    if shell.still || !shell.scene.animated || shell.screen.view != View::Ring {
+    if shell.still || !shell.scene.animated {
         return;
     }
     // 脈と粒はゆっくり動くので、描くのは毎秒 20 こままで（開いたままの画面が GPU と CPU を使い続けない）。
@@ -345,16 +344,25 @@ fn write(shell: &Shell) {
     };
     let status = shell.screen.status();
     let quads = shell.scene.quads.len().to_string();
-    // 時計の輪の物の数（ほかの見方では空）。
-    let ring = shell.screen.view == View::Ring && shell.screen.board().is_some();
-    let count = |n: usize| if ring { n.to_string() } else { String::new() };
+    // 見方ごとの絵の物の数（今の見方の欄だけに書き、ほかの見方の欄は空）。
     let scene = &shell.scene;
-    let (arcs, dashes, grains, tracks) = (
-        count(scene.permits),
-        count(scene.asks),
-        count(scene.runs),
-        count(scene.tracks),
-    );
+    let read = shell.screen.board().is_some();
+    let counts = |view: View| {
+        let count = |n: usize| {
+            if read && shell.screen.view == view {
+                n.to_string()
+            } else {
+                String::new()
+            }
+        };
+        [
+            count(scene.permits),
+            count(scene.asks),
+            count(scene.runs),
+            count(scene.tracks),
+        ]
+    };
+    let (ring, lanes) = (counts(View::Ring), counts(View::Lanes));
     let data = body.dataset();
     for (name, value) in [
         ("lang", status.lang),
@@ -368,10 +376,14 @@ fn write(shell: &Shell) {
         ("notices", status.notices.as_str()),
         ("load", status.load.as_str()),
         ("quads", quads.as_str()),
-        ("ringPermits", arcs.as_str()),
-        ("ringAsks", dashes.as_str()),
-        ("ringRuns", grains.as_str()),
-        ("ringTracks", tracks.as_str()),
+        ("ringPermits", ring[0].as_str()),
+        ("ringAsks", ring[1].as_str()),
+        ("ringRuns", ring[2].as_str()),
+        ("ringTracks", ring[3].as_str()),
+        ("lanesPermits", lanes[0].as_str()),
+        ("lanesAsks", lanes[1].as_str()),
+        ("lanesRuns", lanes[2].as_str()),
+        ("lanesTracks", lanes[3].as_str()),
     ] {
         if let Err(error) = data.set(name, value) {
             web_sys::console::warn_2(

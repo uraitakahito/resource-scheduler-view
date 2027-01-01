@@ -2,6 +2,7 @@
 // 光る四角の色の shader（GLSL ES 3.00。WebGL2）。形（v_shape.x）で光り方が替わる:
 // - 0 帯: 太さの向き（v）の真ん中ほど明るく、縁へ淡く滲む。
 // - 1 丸い光: 芯と、そのまわりの淡い光。
+// - 4 面: 四角の全体が明るく、縁だけ淡い。
 // - 2 弧・3 点線の弧: 四角の真ん中を中心にした輪の一部（v_arc = 始まりの角・進む角・内の半径・外の半径。角は上が 0 で
 //   時計回り、半径は四角の半分の幅が 1）。弧の内は芯が明るく、外へは距離で淡く滲む。進む角が 0 なら、中心から外へ向く線。
 // 明滅（v_shape.y。ラジアン毎秒）が 0 より大きい物は、u_time（秒）で明滅する。
@@ -29,6 +30,10 @@ void main() {
     float d = abs(v_uv.y);
     float ends = 1.0 - smoothstep(0.92, 1.0, abs(v_uv.x));
     glow = (exp(-d * d * 9.0) * 0.8 + (1.0 - d) * 0.2) * ends;
+  } else if (v_shape.x > 3.5) {
+    float across = abs(v_uv.y);
+    float edge = (1.0 - smoothstep(0.88, 1.0, across)) * (1.0 - smoothstep(0.97, 1.0, abs(v_uv.x)));
+    glow = (0.55 + 0.45 * exp(-across * across * 2.5)) * edge;
   } else if (v_shape.x < 1.5) {
     float d = length(v_uv);
     if (d > 1.0) {
