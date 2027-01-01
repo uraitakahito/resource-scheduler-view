@@ -2,6 +2,7 @@
 {
   // roster push が、push の前に流す確かめ（書き方は roster の docs-site の設定のページの「push の前の確かめ」）。
   // CI（ci.yml の test と docs.yml）の中で手元で速く流せる物。試験と、依存の弱点・license の検査は CI に任せる。
+  // clippy-wasm は、wasm の時だけ build する code（画面のブラウザの入口）を見る。画面の build（ci/build-web.sh）と、ブラウザの試験も CI に任せる。
   // gen-check は、取った定義（model/resource-scheduler/）が ci/gen.sh の digest と合うか、定義から作り直した crate が
   // 入れてある物と同じか（ci/gen.sh --check。呼ぶ先の repo には取りに行かない）。Smithy の CLI と jar が cache
   // （~/.cache/resource-scheduler-view-smithy）に揃った後は数秒。
@@ -14,6 +15,10 @@
       {
         "name": "clippy",
         "run": ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"],
+      },
+      {
+        "name": "clippy-wasm",
+        "run": ["cargo", "clippy", "--locked", "--target", "wasm32-unknown-unknown", "-p", "resource-scheduler-view-screen", "--", "-D", "warnings"],
       },
       {
         "name": "check-wording",
@@ -61,6 +66,11 @@
         "run": ["ci/test-docs-build.sh", "--with-mdbook"],
       },
     ],
+  },
+  // 手で流す時に、CPU の割り当ての決まりの内で流す script（中で cargo の release の build をする物）。
+  // ci/build-web.sh は、画面を wasm にする（cargo build --release --target wasm32-unknown-unknown）。
+  "heavy": {
+    "scripts": ["ci/build-web.sh"],
   },
   "infra": {
     // CPU の割り当ての今の様子を見せる画面のサーバー（resource-scheduler-view の container）。止めると、CEO が開いている画面が出なくなる。

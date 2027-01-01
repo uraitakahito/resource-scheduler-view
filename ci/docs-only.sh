@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PR が変えた file が、全て文書（root の README.md と docs/ の下）かを判じる。CI の job `changes` が使い、`true` なら、
-# 文書に関わらない重い job（image・advisories）を飛ばす。
+# 文書に関わらない重い job（web・e2e・image・advisories）を飛ばす。
 #   - stdin に、変わった file の path を 1 行に 1 つ渡す（`git diff --no-renames --name-only` の出す形）。
 #   - 行が 1 つ以上あり、どの行も `README.md` か、`docs/` の下の path なら `true`、そうでなければ `false` を出す（どちらも exit 0）。
 #   - 行が 1 つも無い時と、空の行が在る時は `false`（分からない時は、飛ばさない側に倒す）。

@@ -1,8 +1,13 @@
-/* 代わりの画面（作っている途中と書いた 1 枚）。暗い地だけ（OS の明暗の設定には合わせない）。 */
+/* 画面の見た目。暗い地だけ（OS の明暗の設定には合わせない。絵は光を足し算で重ねるので、地は暗い）。
+   位置と色は全てここに書く（HTML に style の属性を書かない。CSP が許さない）。 */
 :root {
-  --bg: #0d1016;
+  --bg: #090b13;
+  --panel: #10141f;
+  --edge: #232a3b;
   --fg: #e2e8f2;
   --mute: #8a94a6;
+  --accent: #6fd8cc;
+  --warn: #ffb84d;
 }
 
 html,
@@ -10,24 +15,210 @@ body {
   margin: 0;
   height: 100%;
   background: var(--bg);
-}
-
-main {
-  box-sizing: border-box;
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 20vh 24px 0;
   color: var(--fg);
-  font: 15px/1.6 system-ui, sans-serif;
+  font: 14px/1.5 system-ui, sans-serif;
 }
 
-h1 {
-  margin: 0 0 12px;
-  font-size: 20px;
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--edge);
+}
+
+#band .name {
+  margin: 0;
+  font-size: 16px;
   font-weight: 600;
 }
 
-p {
-  margin: 0 0 8px;
+#band .version,
+#band .as-of {
   color: var(--mute);
+  font-size: 12px;
+}
+
+#band .as-of {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.views {
+  display: flex;
+  gap: 4px;
+}
+
+.view {
+  padding: 2px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.view:hover,
+.view:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.view[aria-current="page"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+#stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+#screen {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#note {
+  position: absolute;
+  left: 16px;
+  bottom: 12px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--warn);
+}
+
+#list {
+  box-sizing: border-box;
+  width: min(420px, 42vw);
+  padding: 4px 16px 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--edge);
+  background: var(--panel);
+}
+
+.group h2 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.group .count {
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--edge);
+  color: var(--fg);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.group .empty {
+  margin: 0;
+  color: var(--mute);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(7em, auto) 1fr;
+  gap: 0 12px;
+  padding: 3px 0;
+  border-top: 1px solid var(--edge);
+}
+
+.row .head {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.row .sub,
+.row .marks {
+  grid-column: 2;
+}
+
+.row .sub {
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mark {
+  padding: 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+/* 項と値の組が並ぶ節（今の様子・自動の割り当て・線の値）は、項の名を広く取る。 */
+.group[data-group="now"] .row,
+.group[data-group="auto"] .row,
+.group[data-group="lines"] .row {
+  grid-template-columns: 1fr auto;
+}
+
+#foot {
+  padding: 4px 16px;
+  border-top: 1px solid var(--edge);
+  font-size: 12px;
+}
+
+#foot a {
+  color: var(--mute);
+}
+
+#message {
+  margin: 20vh auto 0;
+  max-width: 40rem;
+  padding: 0 24px;
+  color: var(--warn);
+}
+
+/* 狭い窓では、一覧を絵の下に置く。 */
+@media (max-width: 720px) {
+  #main {
+    flex-direction: column;
+  }
+
+  #stage {
+    flex: none;
+    height: 45vh;
+  }
+
+  #list {
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--edge);
+  }
 }

@@ -339,6 +339,29 @@ pub struct Past {
     pub runs: Vec<Run>,
 }
 
+impl Permit {
+    /// 空く時刻: いつまでと、流れている回が在るので空けない時刻の、遅い方。
+    pub fn ends(&self) -> i64 {
+        self.held_until
+            .map_or(self.until, |held| held.max(self.until))
+    }
+
+    /// `now` に始まっているか（まだなら、先の割り当て）。
+    pub fn started(&self, now: i64) -> bool {
+        self.from <= now
+    }
+}
+
+impl State {
+    /// 1 分の load が、線 `limit` のどこまで来ているか（0 から 1。線を越えれば 1）。load か線が無ければ 0。
+    pub fn pressure(&self, limit: u32) -> f32 {
+        match self.load1 {
+            Some(load) if limit > 0 => (load / f64::from(limit)).clamp(0.0, 1.0) as f32,
+            _ => 0.0,
+        }
+    }
+}
+
 impl Past {
     /// 窓（`from` から `until`）に掛かる物だけを残す。
     ///
@@ -443,6 +466,39 @@ mod tests {
             status: None,
             stopped: None,
         }
+    }
+
+    #[test]
+    fn 割り当ての空く時刻と_始まり() {
+        let mut p = permit(1000, 2000, None);
+        assert_eq!(p.ends(), 2000);
+        p.held_until = Some(2500);
+        assert_eq!(p.ends(), 2500);
+        p.held_until = Some(1500);
+        assert_eq!(p.ends(), 2000);
+        assert!(!p.started(999));
+        assert!(p.started(1000));
+    }
+
+    #[test]
+    fn load_が線のどこまで来ているか() {
+        let mut state = State {
+            at: 0,
+            usable: true,
+            load1: Some(25.0),
+            cores: None,
+            used_cores: None,
+            memory_pressure: None,
+            sources: vec![],
+            containers: vec![],
+            processes: vec![],
+            metrics_error: None,
+        };
+        assert_eq!(state.pressure(50), 0.5);
+        assert_eq!(state.pressure(20), 1.0);
+        assert_eq!(state.pressure(0), 0.0);
+        state.load1 = None;
+        assert_eq!(state.pressure(50), 0.0);
     }
 
     #[test]

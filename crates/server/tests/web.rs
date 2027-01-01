@@ -1,7 +1,11 @@
-//! 代わりの画面を配るパス: `/`（HTML）・`/app.css`・`/favicon.svg`。
+//! 画面を配るパス: `/`（HTML。見方の `/lanes` も同じ物）・`/app.css`・`/boot.js`・`/favicon.svg`・`/screen.js`・`/screen_bg.wasm`。
 //! - どれも、決まった Content-Type・`Cache-Control: no-cache`・中身の写しの `ETag`（`If-None-Match` が合えば 304）。
 //! - `Accept-Encoding: gzip` の問いには gzip で返す。アクセス制御の層が断る答えは、そのまま。
 //! - `HEAD` の答えの header は、`GET` と同じ。
+//!
+//! 画面（wasm と、それを読む JavaScript）は、build した物（`ci/build-web.sh`）が在ればそれ、無ければ代わりの物が
+//! 埋め込まれる。ここの試験は、どちらでも通る。環境変数 `RESOURCE_SCHEDULER_VIEW_EXPECT_WEB=built` を付けて流すと、
+//! build した物が埋め込まれていることも見る（CI の job `web`）。
 mod common;
 
 use std::io::Read as _;
@@ -12,20 +16,27 @@ use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use common::{Stalled, app, app_timing, refused, with_host};
 use http_body_util::BodyExt;
+use serde_json::Value;
 use tower::ServiceExt;
 
 /// 配るパスと、その Content-Type。
-const ASSETS: [(&str, &str); 3] = [
+const ASSETS: [(&str, &str); 6] = [
     ("/", "text/html; charset=utf-8"),
     ("/app.css", "text/css; charset=utf-8"),
+    ("/boot.js", "text/javascript; charset=utf-8"),
     // tab の印。無いと、ブラウザが /favicon.ico を取りに来て、console に 404 の誤りが出る。
     ("/favicon.svg", "image/svg+xml"),
+    ("/screen.js", "text/javascript; charset=utf-8"),
+    ("/screen_bg.wasm", "application/wasm"),
 ];
 
 /// 入口の HTML に付く CSP（HTML でない物には付かない）。
 fn csp_of(path: &str) -> Option<&'static str> {
     (path == "/").then_some(resource_scheduler_view::CSP)
 }
+
+/// 画面がまだ build されていない時に、代わりに配る物に書いてある字。
+const NOT_BUILT: &str = "画面はまだ build されていません（ci/build-web.sh を流す）";
 
 /// 問いを送り、本文を byte のまま返す。
 async fn send(router: &Router, request: Request<Body>) -> (StatusCode, HeaderMap, Bytes) {
@@ -63,6 +74,14 @@ fn gunzip(body: &[u8]) -> Vec<u8> {
         .read_to_end(&mut out)
         .expect("gzip として読める");
     out
+}
+
+/// `/healthz` の `web` の欄（`built` か `placeholder`）。
+async fn web_kind(router: &Router) -> String {
+    let (status, _, body) = get(router, "/healthz").await;
+    assert_eq!(status, StatusCode::OK);
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    json["web"].as_str().expect("web の欄").to_owned()
 }
 
 #[tokio::test]
@@ -160,7 +179,36 @@ async fn if_none_match_が合えば_304_で本文を返さず_合わなければ
 }
 
 #[tokio::test]
-async fn 入口の_html_は_script_と_inline_の_style_を持たず_配る_file_だけを指す() {
+async fn 見方の_lanes_も_入口と同じ_html_を_同じ_header_で配る() {
+    let app = app();
+    let (_, root_headers, root) = get(&app, "/").await;
+    let (status, headers, body) = get(&app, "/lanes").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, root);
+    for name in [
+        header::CONTENT_TYPE,
+        header::CACHE_CONTROL,
+        header::ETAG,
+        header::CONTENT_SECURITY_POLICY,
+    ] {
+        assert_eq!(
+            text(&headers, &name),
+            text(&root_headers, &name),
+            "{name:?}"
+        );
+    }
+    assert_eq!(
+        text(&headers, &header::CONTENT_SECURITY_POLICY),
+        Some(resource_scheduler_view::CSP)
+    );
+    for path in ["/lanes/", "/lanes/x"] {
+        let (status, _, _) = get(&app, path).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn 入口の_html_は_inline_の_script_と_style_を持たず_配る_file_だけを指す() {
     let (_, _, body) = get(&app(), "/").await;
     let html = String::from_utf8(body.to_vec()).unwrap();
     assert!(html.starts_with("<!doctype html>"), "{html}");
@@ -172,18 +220,60 @@ async fn 入口の_html_は_script_と_inline_の_style_を持たず_配る_file
         html.contains("<link rel=\"stylesheet\" href=\"app.css\">"),
         "{html}"
     );
+    assert!(
+        html.contains("href=\"licenses/resource-scheduler-view-web.third-party.txt\""),
+        "{html}"
+    );
     // tab の印も、配る file を指す（ブラウザに /favicon.ico を探させない）。
     assert!(
         html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"favicon.svg\">"),
         "{html}"
     );
-    // 今の代わりの画面は script を持たない（CSP も許さない）。inline の style（要素も属性も）と、出来事の属性（onload など）も無い。
-    assert!(!html.contains("<script"), "{html}");
+    // script は、起こす script の 1 つだけで、中身（inline の物）を持たない。
+    assert_eq!(html.matches("<script").count(), 1, "{html}");
+    assert!(
+        html.contains("<script type=\"module\" src=\"boot.js\"></script>"),
+        "{html}"
+    );
+    // inline の style（要素も属性も）と、出来事の属性（onload など）は無い。
     assert!(!html.contains("<style"), "{html}");
     assert!(!html.contains("style="), "{html}");
     assert!(!html.contains(" on"), "{html}");
     let (_, _, icon) = get(&app(), "/favicon.svg").await;
     assert!(icon.starts_with(b"<svg "), "{icon:?}");
+    // 起こす script は、build した画面の JavaScript を読む。
+    let (_, _, boot) = get(&app(), "/boot.js").await;
+    let boot = String::from_utf8(boot.to_vec()).unwrap();
+    assert!(boot.contains("from './screen.js'"), "{boot}");
+}
+
+#[tokio::test]
+async fn healthz_は_画面が_build_した物か代わりの物かを答え_配る中身もそのとおり() {
+    let app = app();
+    let kind = web_kind(&app).await;
+    if std::env::var("RESOURCE_SCHEDULER_VIEW_EXPECT_WEB").as_deref() == Ok("built") {
+        assert_eq!(
+            kind, "built",
+            "ci/build-web.sh の後の build なのに、代わりの物が埋め込まれている"
+        );
+    }
+    let (_, _, js) = get(&app, "/screen.js").await;
+    let js = String::from_utf8(js.to_vec()).unwrap();
+    let (_, _, wasm) = get(&app, "/screen_bg.wasm").await;
+    // どちらも、起こす script が呼ぶ名（`start`）を持ち、wasm の頭（`\0asm`）で始まる。
+    assert!(js.contains("start"), "{js}");
+    assert_eq!(&wasm[..4], b"\0asm", "wasm の頭");
+    match kind.as_str() {
+        "placeholder" => {
+            assert!(js.contains(NOT_BUILT), "{js}");
+            assert!(wasm.len() < 1024, "{}", wasm.len());
+        }
+        "built" => {
+            assert!(!js.contains(NOT_BUILT));
+            assert!(wasm.len() > 10 * 1024, "{}", wasm.len());
+        }
+        other => panic!("web の欄は built か placeholder: {other}"),
+    }
 }
 
 #[tokio::test]
@@ -317,7 +407,7 @@ async fn gzip_の問いでも_守りの層が断る答えは_そのままの形(
     plain(&headers, &body, "PayloadTooLarge");
     // 時間切れ（503）。
     let slow = app_timing(Duration::from_millis(200));
-    let mut request = ask("GET", "/app.css", &gzip);
+    let mut request = ask("GET", "/screen_bg.wasm", &gzip);
     *request.body_mut() = Stalled::body(Duration::from_secs(3));
     let (status, headers, body) = send(&slow, request).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);

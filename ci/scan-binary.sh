@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 外に出す binary（image の中のサーバー）の中の字に、あってはいけない形が無いかを見る。
-# binary は、代わりの画面の file（crates/server/web-src/）を埋め込んでいるので、それらの中の字も、この走査に入る。
+# binary は、画面の file（crates/server/web-src/ と、build した wasm と JavaScript。crates/server/build.rs）を埋め込んでいるので、それらの中の字も、この走査に入る。
 #   1. ci/strings-deny.txt の形（home の path・mail の形・秘密の鍵や token の頭）が無い。通してよい字は ci/strings-allow.txt
 #   2. gitleaks を、binary の中の字に掛ける
 # 1 つでも当たれば exit 1。gitleaks が無い時も落とす（走査を飛ばさない）。

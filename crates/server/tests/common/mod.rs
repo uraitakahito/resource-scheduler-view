@@ -6,6 +6,7 @@
 pub mod resource_scheduler;
 
 use std::net::SocketAddr;
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
@@ -30,6 +31,15 @@ pub fn app() -> Router {
 pub fn app_timing(timeout: Duration) -> Router {
     resource_scheduler_view::app_with(resource_scheduler_view::Config {
         timeout,
+        upstream: NOWHERE.to_owned(),
+        ..resource_scheduler_view::Config::default()
+    })
+}
+
+/// 許しの文（`/licenses/<名>`）を読む folder を替えた Router。
+pub fn app_licenses(dir: &Path) -> Router {
+    resource_scheduler_view::app_with(resource_scheduler_view::Config {
+        licenses_dir: dir.to_owned(),
         upstream: NOWHERE.to_owned(),
         ..resource_scheduler_view::Config::default()
     })

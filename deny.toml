@@ -1,4 +1,4 @@
-# 見るのは、resource-scheduler-view を build する target の依存だけ（server と試験を動かす macOS・Linux）。
+# 見るのは、resource-scheduler-view を build する target の依存だけ（server と試験を動かす macOS・Linux と、画面の wasm）。
 [graph]
 targets = [
   "aarch64-apple-darwin",
@@ -6,6 +6,7 @@ targets = [
   "aarch64-unknown-linux-gnu",
   "x86_64-unknown-linux-musl",
   "aarch64-unknown-linux-musl",
+  "wasm32-unknown-unknown",
 ]
 
 # 弱点の見張り（cargo deny check advisories）。CI が PR ごとと週に 1 度流す。

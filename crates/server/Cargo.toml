@@ -1,6 +1,7 @@
-# resource-scheduler-view の server。画面を配る所（アクセス制御・/healthz・代わりの画面の file）と、
+# resource-scheduler-view の server。画面を配る所（アクセス制御・/healthz・画面の file・許しの文の /licenses/）と、
 # resource-scheduler の API を読んで画面の形にして返す所（/api/board）。
 # disk には何も書かない（読んだ答えを memory に控えるだけ）。鍵も token も持たない。
+# 画面の wasm と JavaScript は、build.rs が埋め込む（ci/build-web.sh が作った物。無ければ代わりの物）。
 # binary は resource-scheduler-view-server（src/main.rs）。
 [package]
 name = "resource-scheduler-view"
@@ -36,7 +37,8 @@ sha2 = "0.11"
 serde_json = "1"
 # /healthz の今の時刻（RFC 3339）。
 time = { version = "0.3", features = ["formatting"] }
-tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+# fs は、許しの文の file を読む。
+tokio = { version = "1.54", features = ["fs", "rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
 # `Accept-Encoding: gzip` の問いに、画面の file などの答えを gzip で返す層。縮め方は gzip だけ。
 tower-http = { version = "0.7", default-features = false, features = ["compression-gzip"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }

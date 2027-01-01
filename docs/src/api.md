@@ -1,16 +1,18 @@
 # 画面が読む API
 
-今は読みの段で、在る道は、画面が読む `/api/board`（resource-scheduler の今の様子を、server が読んで控え、画面の形にして返す道）と、`/healthz` と、代わりの画面の file。今の画面（代わりの 1 枚）は、まだ `/api/board` を読まない（読む画面は、次の段で足す）。
+在る道は、画面が読む `/api/board`（resource-scheduler の今の様子を、server が読んで控え、画面の形にして返す道）と、`/healthz` と、画面の file と、画面と一緒に配る物の許しの文（`/licenses/`）。
 
-resource-scheduler には server が聞く。これから足す画面は、ブラウザから同じ源の `/api/board` だけを読む。どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
+resource-scheduler には server が聞く。画面は、ブラウザから同じ源の `/api/board` だけを読む（CSP の `connect-src 'self'`）。どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
 
 | 道 | 中身 |
 |---|---|
 | `GET /api/board` | resource-scheduler の今の様子（今の状態・load・線の値・割り当て・回・頼みの列・知らせ・自動の範囲・過ぎた分）。下の節 |
-| `GET /healthz` | resource-scheduler-view 自身が生きているか（版・今の時刻）。resource-scheduler には聞かない |
-| `GET /` | 代わりの画面の HTML（[画面](screen.md)） |
-| `GET /app.css` | その style |
+| `GET /healthz` | resource-scheduler-view 自身が生きているか（版・今の時刻・埋め込んだ画面の種類）。resource-scheduler には聞かない |
+| `GET /`・`GET /lanes` | 画面の入口の HTML（どちらも同じ物。[画面](screen.md)） |
+| `GET /app.css`・`GET /boot.js` | その style と、画面を起こす script |
+| `GET /screen.js`・`GET /screen_bg.wasm` | 画面（WebAssembly）と、それを読む JavaScript |
 | `GET /favicon.svg` | tab の印 |
+| `GET /licenses/<名>` | 画面と一緒に配る物の許しの文 |
 
 - ここに無い道は 404（`/index.html`・`/healthz/` も）。アクセス制御は、無い道の前でも効く。
 - `HEAD` は、`GET` と同じ状態と header で、本文だけが無い。
@@ -284,28 +286,47 @@ server は、読んだ答えを memory に控え、控えが新しい間は reso
 ## `GET /healthz`
 
 ```json
-{"now":"2027-01-01T00:00:00Z","status":"ok","version":"0.1.0"}
+{"now":"2027-01-01T00:00:00Z","status":"ok","version":"0.1.0","web":"built"}
 ```
 
-- 欄は 3 つだけ。`status` はいつも `ok`、`version` は起きている版、`now` は答えた時刻（UTC。RFC 3339）。
+- 欄は 4 つだけ。`status` はいつも `ok`、`version` は起きている版、`now` は答えた時刻（UTC。RFC 3339）。
+- `web` は、埋め込んだ画面の種類。`built` なら build した画面、`placeholder` なら代わりの物（画面を build せずに作った server。開くと、画面を起こせない訳が出る）。release の image は、いつも `built`。
 - 型は `application/json`。
 - 見るのは resource-scheduler-view 自身だけ。resource-scheduler が止まっていても `ok` を返す。
 
-## 代わりの画面の file
+## 画面の file
 
-`/`・`/app.css`・`/favicon.svg` は、server の binary に埋め込んだ file を返す。
+どれも、server の binary に埋め込んだ file を返す。
 
 | 道 | 型 |
 |---|---|
-| `/` | `text/html; charset=utf-8` |
+| `/`・`/lanes` | `text/html; charset=utf-8` |
 | `/app.css` | `text/css; charset=utf-8` |
+| `/boot.js`・`/screen.js` | `text/javascript; charset=utf-8` |
+| `/screen_bg.wasm` | `application/wasm` |
 | `/favicon.svg` | `image/svg+xml` |
 
 - どれも `Cache-Control: no-cache` と `ETag`（中身の SHA-256 の頭の 8 byte を 16 進にして `"` で囲んだ字）を付ける。`If-None-Match` が合えば、本文の無い 304 を返す（弱い印 `W/` は外して比べ、`*` はどれにも合う）。ブラウザは毎回確かめ、変わっていなければ本文を取り直さない。
-- HTML の答えには、次の CSP を付ける。script と通信は許さない（今の画面は script を持たず、どこにも聞かない）。
+- HTML の答えには、次の CSP を付ける。script・style・画像・通信は、同じ源の物だけを許す。`'wasm-unsafe-eval'` は、WebAssembly を組んで動かすことだけの許しで、JavaScript の `eval` と、inline の script・`<style>`・`style` 属性は許さない。
 
   ```text
-  default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  ```
+
+## `GET /licenses/<名>`
+
+画面と一緒にブラウザへ配る物の許しの文を、server の folder `/licenses`（image に入っている）から読んで返す。返すのは次の 2 つだけで、ほかの名は 404。image の外で動かす時（手元の `cargo run` など）は、file が無いので 404。
+
+| 名 | 中身 | 型 |
+|---|---|---|
+| `resource-scheduler-view-web.third-party.txt` | 画面（wasm）に入る第三者の crate の一覧と、その許しの文 | `text/plain; charset=utf-8` |
+| `rust-std-COPYRIGHT.html` | Rust の std とその依存の許しの文 | `text/html; charset=utf-8` |
+
+- どちらも `Cache-Control: no-cache` を付ける（`ETag` は付けない）。
+- `rust-std-COPYRIGHT.html` には、画面より狭い CSP を付ける（何も読ませない）。
+
+  ```text
+  default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
   ```
 
 ## アクセス制御

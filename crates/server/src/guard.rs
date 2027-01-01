@@ -1,4 +1,4 @@
-//! アクセス制御の層。どのパス（入口・/healthz・無いパス）の前にも、外から順に掛ける（[`crate::app_with`]）:
+//! アクセス制御の層。どのパス（入口・/healthz・/licenses/・無いパス）の前にも、外から順に掛ける（[`crate::app_with`]）:
 //!
 //! 1. [`stamp`]: どの答えにも型の推し量りを止める header などを付ける（断った答えにも付く）。
 //! 2. [`guard`]: `Host`・`Origin`・method で断る。`HEAD` は `GET` と同じに答え、本文を捨てる。
@@ -187,7 +187,8 @@ pub async fn stamp(request: Request, next: Next) -> Response {
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("text/html"));
-    if html {
+    // パスが自分の CSP を付けた答え（`/licenses/` が返す、外から来た HTML。より狭い）は、そのままにする。
+    if html && !headers.contains_key(header::CONTENT_SECURITY_POLICY) {
         headers.insert(
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(crate::CSP),
