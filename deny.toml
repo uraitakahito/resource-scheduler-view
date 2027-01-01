@@ -1,0 +1,25 @@
+# 見るのは、resource-scheduler-view を build する target の依存だけ（server と試験を動かす macOS・Linux）。
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+]
+
+# 弱点の見張り（cargo deny check advisories）。CI が PR ごとと週に 1 度流す。
+[advisories]
+yanked = "deny"
+
+# crate の license。resource-scheduler-view は MIT で配る（binary に、crate の code が入る）。
+# ここに無い license の crate が入ると落ちる。足す時は、MIT の物と一緒に配れるかを見てから、PR で足す。
+# 足したら about.toml の accepted にも同じ並びで足す（image の /licenses の一覧を作る cargo-about が、--fail で落ちる）。
+[licenses]
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Unicode-3.0",
+  "Zlib",
+  "BSD-3-Clause",
+]

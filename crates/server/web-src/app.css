@@ -1,0 +1,33 @@
+/* 代わりの画面（作っている途中と書いた 1 枚）。暗い地だけ（OS の明暗の設定には合わせない）。 */
+:root {
+  --bg: #0d1016;
+  --fg: #e2e8f2;
+  --mute: #8a94a6;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+}
+
+main {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 20vh 24px 0;
+  color: var(--fg);
+  font: 15px/1.6 system-ui, sans-serif;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0 0 8px;
+  color: var(--mute);
+}
