@@ -16,7 +16,7 @@
 
 ## 上の帯
 
-名（`resource-scheduler-view`）・版・見方の tab・読んだ時刻（使う人の所の時刻で `HH:MM`）。
+名（`resource-scheduler-view`）・バージョン・見方の tab・読んだ時刻（使う人の所の時刻で `HH:MM`）。
 
 - tab は link（`<a>`）。押すと、読み込み直さずに見方と URL を替え、履歴に積む（戻る・進むで戻れる）。Tab の key で移れて、Enter で押せる。新しいタブで開く押し方（Ctrl・Cmd・Shift・中の釦）は、ブラウザに任せる。
 - 今の見方の tab には `aria-current="page"` が付く。

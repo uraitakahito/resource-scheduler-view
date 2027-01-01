@@ -7,7 +7,7 @@ resource-scheduler には server が聞く。画面は、ブラウザから同�
 | 道 | 中身 |
 |---|---|
 | `GET /api/board` | resource-scheduler の今の様子（今の状態・load・線の値・割り当て・回・頼みの列・知らせ・自動の範囲・過ぎた分）。下の節 |
-| `GET /healthz` | resource-scheduler-view 自身が生きているか（版・今の時刻・埋め込んだ画面の種類・手の卓の入り切り `hands`（`on`・`off`））。resource-scheduler には聞かない |
+| `GET /healthz` | resource-scheduler-view 自身が生きているか（バージョン・今の時刻・埋め込んだ画面の種類・手の卓の入り切り `hands`（`on`・`off`））。resource-scheduler には聞かない |
 | `PUT /api/hands/auto`・`PUT /api/hands/scope`・`POST /api/hands/notices/<番号>/take` | 手の卓（resource-scheduler へ書く 3 つの操作の中継）。**既定では無い**。下の「手の卓」 |
 | `GET /`・`GET /lanes`・`GET /road` | 画面の入口の HTML（どれも同じ物。[画面](screen.md)） |
 | `GET /app.css`・`GET /boot.js` | その style と、画面を起こす script |
@@ -291,7 +291,7 @@ server は、読んだ答えを memory に控え、控えが新しい間は reso
 {"hands":"off","now":"2027-01-01T00:00:00Z","status":"ok","version":"0.2.0","web":"built"}
 ```
 
-- 欄は 5 つだけ。`hands` は手の卓の入り切り（`on`・`off`。設定で入れなければ `off`）、`status` はいつも `ok`、`version` は起きている版、`now` は答えた時刻（UTC。RFC 3339）。
+- 欄は 5 つだけ。`hands` は手の卓の入り切り（`on`・`off`。設定で入れなければ `off`）、`status` はいつも `ok`、`version` は起きているバージョン、`now` は答えた時刻（UTC。RFC 3339）。
 - `web` は、埋め込んだ画面の種類。`built` なら build した画面、`placeholder` なら代わりの物（画面を build せずに作った server。開くと、画面を起こせない訳が出る）。release の image は、いつも `built`。
 - 型は `application/json`。
 - 見るのは resource-scheduler-view 自身だけ。resource-scheduler が止まっていても `ok` を返す。
