@@ -1,13 +1,17 @@
 //! resource-scheduler-view の server: CPU の割り当てのスケジューラー（resource-scheduler）の今の様子を見せる画面を配る所。
 //!
-//! 今あるのは骨だけ: 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
-//! 代わりの画面を配るパス（`/` と、その style・tab の印。`web.rs`）。
-//! data は持たない。鍵も token も持たない。
+//! 今あるのは: 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
+//! 代わりの画面を配るパス（`/` と、その style・tab の印。`web.rs`）・画面が読むパス（`/api/board`。[`board`]。
+//! resource-scheduler の今の様子を読んで控え、画面の形にして返す。呼ぶ所は `upstream.rs`）。
+//! disk には何も書かない（読んだ答えと load の直近 60 分を、memory に控えるだけ）。鍵も token も持たない。
+pub mod board;
 pub mod config;
 mod errors;
 mod guard;
+mod upstream;
 mod web;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -21,23 +25,39 @@ use tower_http::compression::CompressionLayer;
 /// 今の代わりの画面は script を持たず、どこにも聞かないので、script と通信は許さない。
 pub const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-/// 1 つの問い合わせにかけてよい長さ。過ぎれば 503 `Unavailable` で返す。
+/// 1 つの問い合わせにかけてよい長さ。過ぎれば 503 `Unavailable` で返す（呼ぶ先を待つのは、`upstream::TIMEOUT` の 4 秒まで）。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 本文の上限（axum の既定と同じ 2 MiB）。超えれば 413 `PayloadTooLarge` で返す。
 pub const BODY_LIMIT: usize = 2 * 1024 * 1024;
 
-/// アクセス制御の層の設定（既定は、それぞれの定数。試験は短くする）。
+/// アクセス制御の層と、画面が読むパスの設定（既定は、それぞれの定数。試験は短くする・聞く先を替える）。
 #[derive(Clone, Debug)]
 pub struct Config {
     /// 1 つの問い合わせにかけてよい長さ（既定は [`REQUEST_TIMEOUT`]）。
     pub timeout: Duration,
+    /// resource-scheduler の API の聞く先（`http://<host>:<port>`。既定は [`config::DEFAULT_UPSTREAM_URL`]）。
+    pub upstream: String,
+    /// 読んだ答えを控える長さ（既定は [`board::Keep`] の既定）。
+    pub keep: board::Keep,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
             timeout: REQUEST_TIMEOUT,
+            upstream: config::DEFAULT_UPSTREAM_URL.to_owned(),
+            keep: board::Keep::default(),
+        }
+    }
+}
+
+impl Config {
+    /// 読んだ設定（環境変数）の聞く先を使う設定。ほかは既定。
+    pub fn from_settings(settings: &config::Settings) -> Self {
+        Self {
+            upstream: settings.upstream.url(),
+            ..Self::default()
         }
     }
 }
@@ -47,9 +67,14 @@ pub fn app() -> Router {
     app_with(Config::default())
 }
 
-/// 動かす Router（設定を渡す）。
+/// 動かす Router（設定を渡す）。tokio の runtime の中で呼ぶ（今の状態を読み続ける見回りを起こす）。
 pub fn app_with(config: Config) -> Router {
-    let mut router = Router::new().route("/healthz", get(healthz));
+    let reader = Arc::new(board::Reader::new(&config.upstream, config.keep));
+    board::Reader::watch(&reader);
+    let mut router = Router::new().route("/healthz", get(healthz)).route(
+        resource_scheduler_view_core::board::API,
+        get(board::board).with_state(reader),
+    );
     for (n, asset) in web::ASSETS.iter().enumerate() {
         router = router.route(
             asset.path,
@@ -57,7 +82,7 @@ pub fn app_with(config: Config) -> Router {
         );
     }
     router
-        // 一番内に置く: パスの答え（画面の file・`/healthz` の JSON など）だけを、`Accept-Encoding: gzip` の問いに gzip で返す。
+        // 一番内に置く: パスの答え（画面の file・`/healthz`・`/api/…` の JSON など）だけを、`Accept-Encoding: gzip` の問いに gzip で返す。
         // アクセス制御の層が断る答えは縮めない。`HEAD` の本文を捨てる層（guard）より内なので、`HEAD` の header は `GET` と同じ。
         .layer(CompressionLayer::new())
         .layer(middleware::from_fn(guard::limit))

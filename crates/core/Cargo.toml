@@ -1,5 +1,5 @@
 # resource-scheduler-view の芯: server（crates/server）と画面が使う物を置く所。
-# 画面を持たず、async でもない。今あるのは、画面の名と版だけ。
+# 画面を持たず、async でもない。今あるのは、画面の名と版・画面に出す字（訳の鍵と値）・/api/board の答えの型。
 # HTTP・時計・file には触れない。
 [package]
 name = "resource-scheduler-view-core"
@@ -8,3 +8,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+# 画面に出す字（訳の鍵と値）と答えの型を JSON にする（server）・読む（画面）。
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+# 答えの JSON の形を、試験が見る。
+serde_json = "1"

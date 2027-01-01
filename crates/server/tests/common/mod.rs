@@ -1,8 +1,13 @@
-//! 試験の道具: resource-scheduler-view の Router を直に呼ぶ。
+//! 試験の道具: resource-scheduler-view の Router を直に呼ぶ。呼ぶ先（resource-scheduler）は、決めた答えを返す偽の物を process の中に
+//! 立てる（[`Fake`]。`127.0.0.1:0` で待つ）。
 // 試験ごとに使う物が違う。
 #![allow(dead_code)]
 
+pub mod resource_scheduler;
+
+use std::net::SocketAddr;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -10,17 +15,24 @@ use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
-/// 既定の設定の Router。
+/// 既定の設定の Router。ただし聞く先は、だれも待っていない所（試験は、動いている resource-scheduler に聞かない）。
 pub fn app() -> Router {
-    resource_scheduler_view::app()
+    app_on(NOWHERE)
 }
 
-pub fn app_with(config: resource_scheduler_view::Config) -> Router {
-    resource_scheduler_view::app_with(config)
+/// 1 つの問い合わせにかけてよい長さを替えた Router。
+pub fn app_timing(timeout: Duration) -> Router {
+    resource_scheduler_view::app_with(resource_scheduler_view::Config {
+        timeout,
+        upstream: NOWHERE.to_owned(),
+        ..resource_scheduler_view::Config::default()
+    })
 }
 
 pub async fn send(router: &Router, request: Request) -> (StatusCode, HeaderMap, String) {
@@ -93,4 +105,115 @@ impl http_body::Body for Stalled {
     ) -> Poll<Option<Result<http_body::Frame<Bytes>, Self::Error>>> {
         self.0.as_mut().poll(cx).map(|()| None)
     }
+}
+
+/// だれも待っていない所（番号 1 は、OS が空いた port として渡す帯の外なので、並ぶ試験の物が取ることは無い）。
+pub const NOWHERE: &str = "http://127.0.0.1:1";
+
+/// 聞く先を替えた Router（`upstream` は `http://<host>:<port>`）。
+pub fn app_on(upstream: &str) -> Router {
+    app_keeping(upstream, resource_scheduler_view::board::Keep::default())
+}
+
+/// 聞く先と、控える長さを替えた Router。
+pub fn app_keeping(upstream: &str, keep: resource_scheduler_view::board::Keep) -> Router {
+    resource_scheduler_view::app_with(resource_scheduler_view::Config {
+        upstream: upstream.to_owned(),
+        keep,
+        ..resource_scheduler_view::Config::default()
+    })
+}
+
+/// `GET` の答え（200 のはず）を、型 `T` で読む。
+pub async fn read<T: serde::de::DeserializeOwned>(router: &Router, path: &str) -> T {
+    let (status, _, body) = send(router, get(path)).await;
+    assert_eq!(status, StatusCode::OK, "{path}: {body}");
+    serde_json::from_str(&body).unwrap_or_else(|e| panic!("{path}: {e}: {body}"))
+}
+
+/// 偽の呼ぶ先が受けた要求 1 つ。
+#[derive(Clone, Debug)]
+pub struct Seen {
+    pub method: String,
+    /// path と引数。
+    pub uri: String,
+    pub headers: HeaderMap,
+}
+
+impl Seen {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|v| v.to_str().ok())
+    }
+
+    /// 引数（`名=値` の組。受けた順）。
+    pub fn query(&self) -> Vec<(String, String)> {
+        let query = self.uri.split_once('?').map_or("", |(_, q)| q);
+        query
+            .split('&')
+            .filter(|pair| !pair.is_empty())
+            .map(|pair| {
+                let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+                (name.to_owned(), value.to_owned())
+            })
+            .collect()
+    }
+}
+
+/// 偽の呼ぶ先。127.0.0.1 の空いた port で待ち、受けた要求を残す。落とすと止まる。
+pub struct Fake {
+    addr: SocketAddr,
+    seen: Arc<Mutex<Vec<Seen>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Fake {
+    /// この道で起こす。
+    pub async fn start(routes: Router) -> Self {
+        let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
+        let record = seen.clone();
+        let routes = routes.layer(middleware::from_fn(move |request: Request, next: Next| {
+            record.lock().unwrap().push(Seen {
+                method: request.method().to_string(),
+                uri: request.uri().to_string(),
+                headers: request.headers().clone(),
+            });
+            next.run(request)
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, routes).await.unwrap();
+        });
+        Self { addr, seen, task }
+    }
+
+    /// 聞く先（`http://127.0.0.1:<port>`）。
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    /// 待っている port。
+    pub fn port(&self) -> u16 {
+        self.addr.port()
+    }
+
+    /// 受けた要求（受けた順）。
+    pub fn seen(&self) -> Vec<Seen> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+pub fn json(status: StatusCode, body: &str) -> Response {
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_owned(),
+    )
+        .into_response()
 }

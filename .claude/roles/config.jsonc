@@ -2,6 +2,9 @@
 {
   // roster push が、push の前に流す確かめ（書き方は roster の docs-site の設定のページの「push の前の確かめ」）。
   // CI（ci.yml の test と docs.yml）の中で手元で速く流せる物。試験と、依存の弱点・license の検査は CI に任せる。
+  // gen-check は、取った定義（model/resource-scheduler/）が ci/gen.sh の digest と合うか、定義から作り直した crate が
+  // 入れてある物と同じか（ci/gen.sh --check。呼ぶ先の repo には取りに行かない）。Smithy の CLI と jar が cache
+  // （~/.cache/resource-scheduler-view-smithy）に揃った後は数秒。
   "push": {
     "checks": [
       {
@@ -43,6 +46,10 @@
       {
         "name": "is-newest-release",
         "run": ["ci/test-is-newest-release.sh"],
+      },
+      {
+        "name": "gen-check",
+        "run": ["ci/gen.sh", "--check"],
       },
       {
         // mdbook は include の先が無くても exit 0 なので、ERROR・WARN の行が出たら落とす script で作る（docs.yml と同じ）。

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes};
 use axum::http::{Request, StatusCode, header};
-use common::{Stalled, app, app_with, get, refused, send, with_host};
+use common::{Stalled, app, app_timing, get, refused, send, with_host};
 use serde_json::Value;
 
 #[tokio::test]
@@ -240,7 +240,7 @@ async fn 時間切れを過ぎた問い合わせは_unavailable_の形で返す(
         ),
         (Duration::from_secs(1), "1 秒", "errors.tooSlow.seconds", 1),
     ] {
-        let app = app_with(resource_scheduler_view::Config { timeout });
+        let app = app_timing(timeout);
         let started = Instant::now();
         let (status, headers, body) =
             send(&app, get_with(Stalled::body(Duration::from_secs(3)))).await;

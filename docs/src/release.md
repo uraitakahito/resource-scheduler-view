@@ -42,7 +42,7 @@ image は外に出す物なので、入ってよい物を決めてあり、CI（
 | 許しの文（`/licenses`） | 第三者の crate の一覧（server の `resource-scheduler-view-server.third-party.txt`。cargo-about が build の段で `Cargo.lock` から作る）・Rust の std とその依存の `rust-std-COPYRIGHT.html`・static に入る musl libc の `musl-COPYRIGHT`・LICENSE の file も authors も持たない crate の著作権の行の `third-party-holders.txt`・resource-scheduler-view の `resource-scheduler-view-LICENSE` | `about.toml`・`about.hbs`・`licenses/`・`ci/check-licenses.sh` |
 | 設定 | 環境変数は待ち受けの 1 つだけ。label は `org.opencontainers.image.source`・`version`・`revision` だけ。開ける port は 8825 だけ | `ci/check-image.sh` の頭 |
 | binary の中の字 | home の path・mail の形・秘密の鍵や token の頭が無い。gitleaks も掛ける（source にも） | `ci/scan-binary.sh`・`ci/strings-deny.txt`・`ci/strings-allow.txt` |
-| 動くか | 空の image の中で起き、`/healthz` に答え、代わりの画面を配り、断るべき物を断り、止める合図で終わって起こし直せる | `ci/smoke-image.sh <image>` |
+| 動くか | 空の image の中で起き、`/healthz` に答え、代わりの画面を配り、`/api/board` がつながらない呼ぶ先の訳を節ごとに返し、断るべき物を断り、止める合図で終わって起こし直せる | `ci/smoke-image.sh <image>` |
 
 - build に秘密は要りません。`Containerfile` に `ARG` を書かず、`--build-arg`・`--secret` を使いません。label は、release の workflow が `--label` で付ける 3 つだけです。
 - 出どころの記録（provenance・SBOM）は付けません。付ける時は、中身を見てからにします。

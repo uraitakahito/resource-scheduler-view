@@ -4,14 +4,16 @@ CPU の割り当てのスケジューラー（resource-scheduler）の今の様�
 
 ## 作り
 
-- `crates/server`: 画面を配る server（package `resource-scheduler-view`・binary `resource-scheduler-view-server`）。アクセス制御（断る答えの形は `src/errors.rs`）・`/healthz`・代わりの画面の file（`web-src/`）。resource-scheduler を呼ぶ所と画面が読む道（`/api/board`）は、まだ無い。data も鍵も token も持たない。
-- `crates/core`: server と画面の両方が使う物（今は名と版だけ）。HTTP・時計・file に触れない。wasm でも build できる物だけを置く。
-- 設定は `RESOURCE_SCHEDULER_VIEW_LISTEN`（既定 `127.0.0.1:8825`）だけ。
+- `crates/server`: 画面を配る server（package `resource-scheduler-view`・binary `resource-scheduler-view-server`）。アクセス制御（断る答えの形は `src/errors.rs`）・`/healthz`・代わりの画面の file（`web-src/`）・resource-scheduler を呼ぶ所（`src/upstream.rs`・`src/upstream/resource_scheduler.rs`。読む操作 8 つだけ。`Host: 127.0.0.1` を付け、4 秒で切り、送り直さない）・画面が読む道 `/api/board`（`src/board.rs`。控えは 5 秒、線の値は 60 秒、今の状態は 15 秒ごとに読んで load の直近 60 分を memory に持つ。読めない節は訳を持ち、答えは 200）。試験の呼ぶ先は、作り物の上流（`tests/common/resource_scheduler.rs`）。手元で画面を試す時と写しを撮る時の作り物の上流は `e2e/stub.mjs`（`node e2e/stub.mjs`）。画面はまだ `/api/board` を読まない。disk に書く data も鍵も token も持たない。
+- `crates/core`: server と画面の両方が使う物（名と版・画面に出す字＝訳の鍵と値の `text.rs`・節ごとの ready／failed の `section.rs`・`/api/board` の答えの型の `board.rs`）。HTTP・時計・file に触れない。wasm でも build できる物だけを置く。
+- `crates/resource-scheduler-client`: resource-scheduler を呼ぶ側の crate（package `resource_scheduler_client`）。`model/` の定義から `ci/gen.sh` が作った物で、手で直さない。workspace の member だが default-members の外（試験は `cargo test --locked -p resource_scheduler_client`）。
+- `model/`: resource-scheduler の定義（`resource-scheduler/resource-scheduler.smithy`。release の tag から取り、`ci/gen.sh` の PINS の digest で固める。版は `ci/upstream.env`）・`smithy-build.json`・`smithy-lock.json`。`ci/gen.sh` で取り直して作り直し、`--check` で確かめ（CI の job `model`）、`--lock` で jar の一覧を作り直す。上げ方は `docs/src/development.md` の「呼ぶ先の版を上げる時」。
+- 設定は 2 つ: `RESOURCE_SCHEDULER_VIEW_LISTEN`（既定 `127.0.0.1:8825`）と `RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL`（既定 `http://127.0.0.1:8812`。`http://<host>:<port>` の形だけで、形が違えば起きない）。
 
 ## 3 つの見方と段
 
 - 見方: 時計の輪（`/`。入口）・時間の帯（`/lanes`）・奥行きの道（`/road`。DevOps の手の卓を持つ）。3 つとも 1 つの wasm（`crates/screen`。wasm-bindgen と web-sys で WebGL2 を直に使い、shader は GLSL ES 3.00。egui・wgpu は使わない）で描き、字・一覧・押す物は canvas に重ねた HTML。データの取り方（`GET /api/board` 1 本）は 3 つで共有する。
-- 段: 骨（今）→ 読み（Smithy の定義から呼ぶ側の crate・resource-scheduler の読みと控え・`/api/board`・作り物の上流）→ 土台（wasm の画面の骨・HTML の字の一覧・見方の tab・日本語と英語・`ci/build-web.sh`・e2e）→ 時計の輪 → 時間の帯 → v0.1.0（共有の `8825` に起こし、上の帯から link）→ 奥行きの道 → 手の卓（既定は切。設定 `RESOURCE_SCHEDULER_VIEW_HANDS=on` の時だけ、自動の入り切り・自動の範囲・知らせの受け取りの 3 つを中継する）→ v0.2.0。段ごとに、要る物（読む道・部品・試験）をその段で足す。先の段の物を先に置かない。
+- 段: 骨 → 読み（今。Smithy の定義から呼ぶ側の crate・resource-scheduler の読みと控え・`/api/board`・作り物の上流）→ 土台（wasm の画面の骨・HTML の字の一覧・見方の tab・日本語と英語・`ci/build-web.sh`・e2e）→ 時計の輪 → 時間の帯 → v0.1.0（共有の `8825` に起こし、上の帯から link）→ 奥行きの道 → 手の卓（既定は切。設定 `RESOURCE_SCHEDULER_VIEW_HANDS=on` の時だけ、自動の入り切り・自動の範囲・知らせの受け取りの 3 つを中継する）→ v0.2.0。段ごとに、要る物（読む道・部品・試験）をその段で足す。先の段の物を先に置かない。
 - 輪・列・道の本数と色の替わる線は、resource-scheduler の線の値（`GET /lines`）から描く。決め打ちにしない。
 - 共有の resource-scheduler（`8812`）には、読むだけの要求（GET）だけを当てる。書く操作の試しは、作り物の上流か、手元の使い捨ての resource-scheduler で。
 

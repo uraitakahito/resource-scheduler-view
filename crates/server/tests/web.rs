@@ -10,7 +10,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Request, StatusCode, header};
-use common::{Stalled, app, app_with, refused, with_host};
+use common::{Stalled, app, app_timing, refused, with_host};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
@@ -316,9 +316,7 @@ async fn gzip_の問いでも_守りの層が断る答えは_そのままの形(
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     plain(&headers, &body, "PayloadTooLarge");
     // 時間切れ（503）。
-    let slow = app_with(resource_scheduler_view::Config {
-        timeout: Duration::from_millis(200),
-    });
+    let slow = app_timing(Duration::from_millis(200));
     let mut request = ask("GET", "/app.css", &gzip);
     *request.body_mut() = Stalled::body(Duration::from_secs(3));
     let (status, headers, body) = send(&slow, request).await;
