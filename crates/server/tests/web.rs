@@ -1,4 +1,4 @@
-//! 画面を配るパス: `/`（HTML。見方の `/lanes` も同じ物）・`/app.css`・`/boot.js`・`/favicon.svg`・`/screen.js`・`/screen_bg.wasm`。
+//! 画面を配るパス: `/`（HTML。見方の `/lanes`・`/road` も同じ物）・`/app.css`・`/boot.js`・`/favicon.svg`・`/screen.js`・`/screen_bg.wasm`。
 //! - どれも、決まった Content-Type・`Cache-Control: no-cache`・中身の写しの `ETag`（`If-None-Match` が合えば 304）。
 //! - `Accept-Encoding: gzip` の問いには gzip で返す。アクセス制御の層が断る答えは、そのまま。
 //! - `HEAD` の答えの header は、`GET` と同じ。
@@ -179,29 +179,31 @@ async fn if_none_match_が合えば_304_で本文を返さず_合わなければ
 }
 
 #[tokio::test]
-async fn 見方の_lanes_も_入口と同じ_html_を_同じ_header_で配る() {
+async fn 見方の_path_も_入口と同じ_html_を_同じ_header_で配る() {
     let app = app();
     let (_, root_headers, root) = get(&app, "/").await;
-    let (status, headers, body) = get(&app, "/lanes").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, root);
-    for name in [
-        header::CONTENT_TYPE,
-        header::CACHE_CONTROL,
-        header::ETAG,
-        header::CONTENT_SECURITY_POLICY,
-    ] {
+    for view in ["/lanes", "/road"] {
+        let (status, headers, body) = get(&app, view).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, root);
+        for name in [
+            header::CONTENT_TYPE,
+            header::CACHE_CONTROL,
+            header::ETAG,
+            header::CONTENT_SECURITY_POLICY,
+        ] {
+            assert_eq!(
+                text(&headers, &name),
+                text(&root_headers, &name),
+                "{name:?}"
+            );
+        }
         assert_eq!(
-            text(&headers, &name),
-            text(&root_headers, &name),
-            "{name:?}"
+            text(&headers, &header::CONTENT_SECURITY_POLICY),
+            Some(resource_scheduler_view::CSP)
         );
     }
-    assert_eq!(
-        text(&headers, &header::CONTENT_SECURITY_POLICY),
-        Some(resource_scheduler_view::CSP)
-    );
-    for path in ["/lanes/", "/lanes/x"] {
+    for path in ["/lanes/", "/lanes/x", "/road/", "/road/x"] {
         let (status, _, _) = get(&app, path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
     }

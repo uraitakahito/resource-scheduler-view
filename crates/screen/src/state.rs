@@ -18,17 +18,20 @@ pub enum View {
     Ring,
     /// 時間の帯。
     Lanes,
+    /// 奥行きの道。
+    Road,
 }
 
 impl View {
     /// tab に並ぶ順。
-    pub const ALL: [Self; 2] = [Self::Ring, Self::Lanes];
+    pub const ALL: [Self; 3] = [Self::Ring, Self::Lanes, Self::Road];
 
     /// id（`data-view` に書く）。
     pub fn id(self) -> &'static str {
         match self {
             Self::Ring => "ring",
             Self::Lanes => "lanes",
+            Self::Road => "road",
         }
     }
 
@@ -36,6 +39,7 @@ impl View {
         match self {
             Self::Ring => "/",
             Self::Lanes => "/lanes",
+            Self::Road => "/road",
         }
     }
 
@@ -44,6 +48,7 @@ impl View {
         match self {
             Self::Ring => "view-ring",
             Self::Lanes => "view-lanes",
+            Self::Road => "view-road",
         }
     }
 
@@ -377,6 +382,7 @@ pub(crate) mod tests {
         assert_eq!(View::from_path(""), View::Ring);
         assert_eq!(View::from_path("/lanes"), View::Lanes);
         assert_eq!(View::from_path("/lanes/"), View::Lanes);
+        assert_eq!(View::from_path("/road"), View::Road);
         assert_eq!(View::from_path("/else"), View::Ring);
         for view in View::ALL {
             assert_eq!(View::from_path(view.path()), view);

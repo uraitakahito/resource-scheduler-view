@@ -1,7 +1,7 @@
 //! resource-scheduler-view の server: CPU の割り当てのスケジューラー（resource-scheduler）の今の様子を見せる画面を配る所。
 //!
 //! 今あるのは: 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
-//! 画面を配るパス（`/` と見方の `/lanes`、その style・script・wasm・tab の印。`web.rs`）・画面と一緒に配る物の許しの文
+//! 画面を配るパス（`/` と見方の `/lanes`・`/road`、その style・script・wasm・tab の印。`web.rs`）・画面と一緒に配る物の許しの文
 //! （`/licenses/<名>`。`licenses.rs`）・画面が読むパス（`/api/board`。[`board`]。resource-scheduler の今の様子を読んで控え、画面の形にして返す。呼ぶ所は `upstream.rs`）。
 //! disk には何も書かない（読んだ答えと load の直近 60 分を、memory に控えるだけ）。鍵も token も持たない。
 pub mod board;
@@ -100,7 +100,7 @@ pub fn app_with(config: Config) -> Router {
             get(move |headers: HeaderMap| web::serve(n, headers)),
         );
     }
-    // 見方の path（`/lanes`）も、入口の HTML を配る。
+    // 見方の path（`/lanes`・`/road`）も、入口の HTML を配る。
     for path in web::VIEWS {
         router = router.route(path, get(|headers: HeaderMap| web::serve(0, headers)));
     }

@@ -15,7 +15,7 @@ CPU の割り当てのスケジューラー（resource-scheduler）の今の様�
 ## 3 つの見方と段
 
 - 見方: 時計の輪（`/`。入口）・時間の帯（`/lanes`）・奥行きの道（`/road`。DevOps の手の卓を持つ）。3 つとも 1 つの wasm（`crates/screen`。wasm-bindgen と web-sys で WebGL2 を直に使い、shader は GLSL ES 3.00。egui・wgpu は使わない）で描き、字・一覧・押す物は canvas に重ねた HTML。データの取り方（`GET /api/board` 1 本）は 3 つで共有する。
-- 段: 骨 → 読み（Smithy の定義から呼ぶ側の crate・resource-scheduler の読みと控え・`/api/board`・作り物の上流）→ 土台（wasm の画面の骨・HTML の字の一覧・見方の tab・日本語と英語・`ci/build-web.sh`・e2e）→ 時計の輪（`crates/screen/src/ring.rs`）→ 時間の帯（`crates/screen/src/lanes.rs`）→ v0.1.0（今。共有の `8825` に起こし、上の帯から link）→ 奥行きの道 → 手の卓（既定は切。設定 `RESOURCE_SCHEDULER_VIEW_HANDS=on` の時だけ、自動の入り切り・自動の範囲・知らせの受け取りの 3 つを中継する）→ v0.2.0。段ごとに、要る物（読む道・部品・試験）をその段で足す。先の段の物を先に置かない。
+- 段: 骨 → 読み（Smithy の定義から呼ぶ側の crate・resource-scheduler の読みと控え・`/api/board`・作り物の上流）→ 土台（wasm の画面の骨・HTML の字の一覧・見方の tab・日本語と英語・`ci/build-web.sh`・e2e）→ 時計の輪（`crates/screen/src/ring.rs`）→ 時間の帯（`crates/screen/src/lanes.rs`）→ v0.1.0（共有の `8825` に起こし、上の帯から link）→ 奥行きの道（今。`crates/screen/src/road.rs`）→ 手の卓（既定は切。設定 `RESOURCE_SCHEDULER_VIEW_HANDS=on` の時だけ、自動の入り切り・自動の範囲・知らせの受け取りの 3 つを中継する）→ v0.2.0。段ごとに、要る物（読む道・部品・試験）をその段で足す。先の段の物を先に置かない。
 - 輪・列・道の本数と色の替わる線は、resource-scheduler の線の値（`GET /lines`）から描く。決め打ちにしない。
 - 共有の resource-scheduler（`8812`）には、読むだけの要求（GET）だけを当てる。書く操作の試しは、作り物の上流か、手元の使い捨ての resource-scheduler で。
 

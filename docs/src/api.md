@@ -8,7 +8,7 @@ resource-scheduler には server が聞く。画面は、ブラウザから同�
 |---|---|
 | `GET /api/board` | resource-scheduler の今の様子（今の状態・load・線の値・割り当て・回・頼みの列・知らせ・自動の範囲・過ぎた分）。下の節 |
 | `GET /healthz` | resource-scheduler-view 自身が生きているか（版・今の時刻・埋め込んだ画面の種類）。resource-scheduler には聞かない |
-| `GET /`・`GET /lanes` | 画面の入口の HTML（どちらも同じ物。[画面](screen.md)） |
+| `GET /`・`GET /lanes`・`GET /road` | 画面の入口の HTML（どれも同じ物。[画面](screen.md)） |
 | `GET /app.css`・`GET /boot.js` | その style と、画面を起こす script |
 | `GET /screen.js`・`GET /screen_bg.wasm` | 画面（WebAssembly）と、それを読む JavaScript |
 | `GET /favicon.svg` | tab の印 |
@@ -300,7 +300,7 @@ server は、読んだ答えを memory に控え、控えが新しい間は reso
 
 | 道 | 型 |
 |---|---|
-| `/`・`/lanes` | `text/html; charset=utf-8` |
+| `/`・`/lanes`・`/road` | `text/html; charset=utf-8` |
 | `/app.css` | `text/css; charset=utf-8` |
 | `/boot.js`・`/screen.js` | `text/javascript; charset=utf-8` |
 | `/screen_bg.wasm` | `application/wasm` |

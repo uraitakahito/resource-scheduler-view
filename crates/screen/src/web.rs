@@ -7,8 +7,9 @@
 //! - 見方の tab を押したら、読み込み直さずに見方を替え、履歴に積む（`pushState`）。新しいタブで開く押し方は、ブラウザに任せる。
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-board`・`data-permits`・
-//!   `data-upcoming`・`data-runs`・`data-asks`・`data-notices`・`data-load`・`data-quads`・`data-ring-*`。ブラウザの試験が読む）。
-//! - 時計の輪に動く物（脈・粒）が在る間は、毎秒 20 こままで描き直す（`prefers-reduced-motion` なら動かさない）。
+//!   `data-upcoming`・`data-runs`・`data-asks`・`data-notices`・`data-load`・`data-quads`・`data-ring-*`・`data-lanes-*`・`data-road-*`。ブラウザの試験が読む）。
+//! - 絵に動く物（脈・粒）が在る間は、毎秒 20 こままで描き直す（`prefers-reduced-motion` なら動かさない）。
+//! - 奥行きの道では、絵を掴んで動かすと目の向きが替わり、2 度続けて押すと戻る（`pointerdown`・`pointermove`・`dblclick`）。掴むのは 1 本の指だけで、描き直すのは次のこま。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
@@ -18,13 +19,14 @@ use resource_scheduler_view_core::board::API;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Element, Event, HtmlCanvasElement, MouseEvent};
+use web_sys::{Element, Event, HtmlCanvasElement, MouseEvent, PointerEvent};
 
 use crate::gl::Painter;
 use crate::lanes::lanes;
 use crate::page::Page;
-use crate::paint::floats;
+use crate::paint::{floats, patch_floats};
 use crate::ring::{Input, Scene, ring};
+use crate::road::{Eye, road};
 use crate::state::{FETCH_TIMEOUT_MS, Failure, REFRESH_MS, Screen, View};
 use crate::words::Lang;
 
@@ -42,6 +44,12 @@ struct Shell {
     drawn: f64,
     /// 動きを抑える（`prefers-reduced-motion`）。
     still: bool,
+    /// 奥行きの道の、目の向き。
+    eye: Eye,
+    /// 絵を掴んでいる間の、掴んだ指（pointer の番号）と、その前の位置。
+    held: Option<(i32, f32, f32)>,
+    /// 目の向きが替わった（次のこまで描き直す）。
+    turned: bool,
 }
 
 type Shared = Rc<RefCell<Shell>>;
@@ -82,6 +90,9 @@ pub fn start() -> Result<(), JsValue> {
             .ok()
             .flatten()
             .is_some_and(|query| query.matches()),
+        eye: Eye::default(),
+        held: None,
+        turned: false,
     }));
     render(&shell);
     reload(&shell);
@@ -123,6 +134,75 @@ pub fn start() -> Result<(), JsValue> {
     });
     doc.add_event_listener_with_callback("click", click.as_ref().unchecked_ref())?;
     click.forget();
+
+    // 奥行きの道: 絵を掴んで動かすと、目の向きが替わる。2 度続けて押すと、まっすぐに戻る。
+    let down = Closure::<dyn FnMut(PointerEvent)>::new({
+        let (shell, canvas) = (shell.clone(), canvas.clone());
+        move |event: PointerEvent| {
+            let mut shell = shell.borrow_mut();
+            // 掴むのは 1 本の指だけ（掴んでいる間の、ほかの指は受けない）。
+            if shell.screen.view == View::Road && event.button() == 0 && shell.held.is_none() {
+                shell.held = Some((
+                    event.pointer_id(),
+                    event.client_x() as f32,
+                    event.client_y() as f32,
+                ));
+                // 指が canvas の外へ出ても、離すまで追う。
+                let _ = canvas.set_pointer_capture(event.pointer_id());
+            }
+        }
+    });
+    canvas.add_event_listener_with_callback("pointerdown", down.as_ref().unchecked_ref())?;
+    down.forget();
+    let moved = Closure::<dyn FnMut(PointerEvent)>::new({
+        let shell = shell.clone();
+        move |event: PointerEvent| {
+            let mut shell = shell.borrow_mut();
+            let Some((id, x, y)) = shell.held else {
+                return;
+            };
+            if id != event.pointer_id() {
+                return;
+            }
+            // 離した知らせが届かなかった時（釦がもう押されていない）と、見方が替わった時は、掴みを解く。
+            if event.buttons() & 1 == 0 || shell.screen.view != View::Road {
+                shell.held = None;
+                return;
+            }
+            let at = (event.client_x() as f32, event.client_y() as f32);
+            shell.eye = shell.eye.turned(at.0 - x, at.1 - y);
+            shell.held = Some((id, at.0, at.1));
+            // 描き直すのは、次のこま（動かすたびには描かない）。
+            shell.turned = true;
+        }
+    });
+    canvas.add_event_listener_with_callback("pointermove", moved.as_ref().unchecked_ref())?;
+    moved.forget();
+    let up = Closure::<dyn FnMut(PointerEvent)>::new({
+        let shell = shell.clone();
+        move |event: PointerEvent| {
+            let mut shell = shell.borrow_mut();
+            if shell.held.is_some_and(|held| held.0 == event.pointer_id()) {
+                shell.held = None;
+            }
+        }
+    });
+    for name in ["pointerup", "pointercancel", "lostpointercapture"] {
+        canvas.add_event_listener_with_callback(name, up.as_ref().unchecked_ref())?;
+    }
+    up.forget();
+    let straight = Closure::<dyn FnMut()>::new({
+        let shell = shell.clone();
+        move || {
+            let mut shell = shell.borrow_mut();
+            if shell.screen.view == View::Road {
+                shell.eye = Eye::default();
+                paint(&mut shell);
+            }
+        }
+    });
+    canvas.add_event_listener_with_callback("dblclick", straight.as_ref().unchecked_ref())?;
+    straight.forget();
 
     // ブラウザが WebGL の context を取り上げた時（GPU の process の落ちなど）。
     // 既定の扱いを止めておくと、戻った時に知らせが来る。戻ったら、page を読み込み直して
@@ -270,6 +350,7 @@ fn picture(shell: &Shell, (width, height): (f32, f32), now: f64) -> Scene {
     match shell.screen.view {
         View::Ring => ring(&input),
         View::Lanes => lanes(&input),
+        View::Road => road(&input, shell.eye),
     }
 }
 
@@ -286,7 +367,7 @@ fn paint(shell: &mut Shell) {
     let seconds = beat(shell, now);
     if let Some(painter) = &mut shell.painter {
         let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
-        painter.load(&floats(&scene.quads), ratio);
+        painter.load(&vertices(&scene), ratio);
         painter.draw(seconds);
     }
     if let Err(error) = shell.page.labels(&scene.labels) {
@@ -296,8 +377,21 @@ fn paint(shell: &mut Shell) {
     write(shell);
 }
 
+/// 絵の頂点の数の並び（四角と、角を名指した四辺形）。
+fn vertices(scene: &Scene) -> Vec<f32> {
+    let mut out = floats(&scene.quads);
+    out.extend(patch_floats(&scene.patches));
+    out
+}
+
 /// 動きの 1 こま。動く物が在る時だけ、絵を描き直す（字と `data-` の欄は、読み直した時に書く）。
 fn frame(shell: &mut Shell) {
+    // 目の向きが替わっていたら、字も合わせて描き直す（動きを抑える時も）。
+    if shell.turned {
+        shell.turned = false;
+        paint(shell);
+        return;
+    }
     if shell.still || !shell.scene.animated {
         return;
     }
@@ -322,7 +416,7 @@ fn frame(shell: &mut Shell) {
     };
     let scene = picture(shell, size, now);
     if let Some(painter) = &mut shell.painter {
-        painter.update(&floats(&scene.quads));
+        painter.update(&vertices(&scene));
         painter.draw(now / 1000.0);
     }
 }
@@ -343,7 +437,7 @@ fn write(shell: &Shell) {
         return;
     };
     let status = shell.screen.status();
-    let quads = shell.scene.quads.len().to_string();
+    let quads = (shell.scene.quads.len() + shell.scene.patches.len()).to_string();
     // 見方ごとの絵の物の数（今の見方の欄だけに書き、ほかの見方の欄は空）。
     let scene = &shell.scene;
     let read = shell.screen.board().is_some();
@@ -362,7 +456,13 @@ fn write(shell: &Shell) {
             count(scene.tracks),
         ]
     };
-    let (ring, lanes) = (counts(View::Ring), counts(View::Lanes));
+    let (ring, lanes, road) = (counts(View::Ring), counts(View::Lanes), counts(View::Road));
+    // 奥行きの道の、目の向き（度。まっすぐなら 0。ほかの見方では空）。
+    let yaw = if shell.screen.view == View::Road {
+        format!("{:.0}", shell.eye.yaw.to_degrees())
+    } else {
+        String::new()
+    };
     let data = body.dataset();
     for (name, value) in [
         ("lang", status.lang),
@@ -384,6 +484,11 @@ fn write(shell: &Shell) {
         ("lanesAsks", lanes[1].as_str()),
         ("lanesRuns", lanes[2].as_str()),
         ("lanesTracks", lanes[3].as_str()),
+        ("roadPermits", road[0].as_str()),
+        ("roadAsks", road[1].as_str()),
+        ("roadRuns", road[2].as_str()),
+        ("roadTracks", road[3].as_str()),
+        ("roadYaw", yaw.as_str()),
     ] {
         if let Err(error) = data.set(name, value) {
             web_sys::console::warn_2(

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # image が、空の image の中で起き、/healthz に答え（埋め込んだ画面が build した物で）、外の Host と browser からの書き込みを断り、
-# 入口の HTML（/ と /lanes）が CSP の決まりどおりに出て、画面の wasm が本物で、画面と一緒に配る物の許しの文が /licenses/ で読めて、
+# 入口の HTML（/ と /lanes・/road）が CSP の決まりどおりに出て、画面の wasm が本物で、画面と一緒に配る物の許しの文が /licenses/ で読めて、
 # 止める合図で自分から終わり、起こし直しても答えるかを見る。
 # 使い方: ci/smoke-image.sh <image>
 # container の名は smoke-resource-scheduler-view で始める（動いている resource-scheduler-view の設定の守りの match（--name resource-scheduler-view など）に当てないため）。
@@ -69,10 +69,12 @@ test "$(grep -oiE '<script[^>]*>' "$tmp/index.html")" = '<script type="module" s
 grep -qF '<script type="module" src="boot.js"></script>' "$tmp/index.html" || ng "入口に中身のある（inline の）script がある"
 grep -qF '<link rel="stylesheet" href="app.css">' "$tmp/index.html" || ng "入口が style の file を指していない"
 grep -qF 'href="licenses/resource-scheduler-view-web.third-party.txt"' "$tmp/index.html" || ng "入口が許しの文の一覧を指していない"
-# 見方の path（/lanes）も、同じ CSP で同じ HTML を返す。
-curl -fsS -D "$tmp/lanes-head.txt" -o "$tmp/lanes.html" "$url/lanes"
-cmp -s "$tmp/index.html" "$tmp/lanes.html" || ng "/lanes が入口と同じ HTML でない"
-grep -qixF "content-security-policy: $csp" < <(tr -d '\r' <"$tmp/lanes-head.txt") || ng "/lanes の CSP が決まりと違う"
+# 見方の path（/lanes・/road）も、同じ CSP で同じ HTML を返す。
+for view in lanes road; do
+  curl -fsS -D "$tmp/$view-head.txt" -o "$tmp/$view.html" "$url/$view"
+  cmp -s "$tmp/index.html" "$tmp/$view.html" || ng "/$view が入口と同じ HTML でない"
+  grep -qixF "content-security-policy: $csp" < <(tr -d '\r' <"$tmp/$view-head.txt") || ng "/$view の CSP が決まりと違う"
+done
 # 入口が指す file: style・起こす script・tab の印。
 curl -fsS -D "$tmp/css-head.txt" -o /dev/null "$url/app.css"
 grep -qi '^content-type: text/css' < <(tr -d '\r' <"$tmp/css-head.txt") || ng "/app.css の型が text/css でない"

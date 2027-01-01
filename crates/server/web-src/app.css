@@ -140,6 +140,12 @@ body[data-canvas="off"] #screen {
   font-variant-numeric: tabular-nums;
 }
 
+/* 奥行きの道は、絵を掴んで目の向きを替える（指でなぞっても、page を動かさない）。 */
+body[data-view="road"] #screen {
+  cursor: grab;
+  touch-action: none;
+}
+
 body[data-canvas="off"] #labels {
   display: none;
 }
