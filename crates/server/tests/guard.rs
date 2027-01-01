@@ -240,10 +240,7 @@ async fn 時間切れを過ぎた問い合わせは_unavailable_の形で返す(
         ),
         (Duration::from_secs(1), "1 秒", "errors.tooSlow.seconds", 1),
     ] {
-        let app = app_with(resource_scheduler_view::Config {
-            timeout,
-            ..resource_scheduler_view::Config::default()
-        });
+        let app = app_with(resource_scheduler_view::Config { timeout });
         let started = Instant::now();
         let (status, headers, body) =
             send(&app, get_with(Stalled::body(Duration::from_secs(3)))).await;

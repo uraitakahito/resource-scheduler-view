@@ -318,7 +318,6 @@ async fn gzip_の問いでも_守りの層が断る答えは_そのままの形(
     // 時間切れ（503）。
     let slow = app_with(resource_scheduler_view::Config {
         timeout: Duration::from_millis(200),
-        ..resource_scheduler_view::Config::default()
     });
     let mut request = ask("GET", "/app.css", &gzip);
     *request.body_mut() = Stalled::body(Duration::from_secs(3));
