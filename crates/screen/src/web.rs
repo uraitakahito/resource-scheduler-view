@@ -7,7 +7,8 @@
 //! - 見方の tab を押したら、読み込み直さずに見方を替え、履歴に積む（`pushState`）。新しいタブで開く押し方は、ブラウザに任せる。
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-board`・`data-permits`・
-//!   `data-upcoming`・`data-runs`・`data-asks`・`data-notices`・`data-load`・`data-quads`。ブラウザの試験が読む）。
+//!   `data-upcoming`・`data-runs`・`data-asks`・`data-notices`・`data-load`・`data-quads`・`data-ring-*`。ブラウザの試験が読む）。
+//! - 時計の輪に動く物（脈・粒）が在る間は、毎秒 20 こままで描き直す（`prefers-reduced-motion` なら動かさない）。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
@@ -17,11 +18,12 @@ use resource_scheduler_view_core::board::API;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Element, HtmlCanvasElement, MouseEvent};
+use web_sys::{Element, Event, HtmlCanvasElement, MouseEvent};
 
 use crate::gl::Painter;
 use crate::page::Page;
 use crate::paint::{base, floats};
+use crate::ring::{Input, Scene, ring};
 use crate::state::{FETCH_TIMEOUT_MS, Failure, REFRESH_MS, Screen, View};
 use crate::words::Lang;
 
@@ -31,11 +33,23 @@ struct Shell {
     page: Page,
     /// 絵の描き手。WebGL2 を使えなければ無い（字の一覧だけを出す）。
     painter: Option<Painter>,
-    /// 描いた四角の数。
-    quads: usize,
+    /// 描いた絵（四角の数と、時計の輪の物の数を `data-` の欄に書く）。
+    scene: Scene,
+    /// 中心の光に出している load（読んだ値へ、動きのこまごとに寄せる）。
+    load: Option<f64>,
+    /// 動きのこまを前に描いた時刻（UNIX のミリ秒）。
+    drawn: f64,
+    /// 動きを抑える（`prefers-reduced-motion`）。
+    still: bool,
 }
 
 type Shared = Rc<RefCell<Shell>>;
+
+/// こまごとに呼ぶ聞き手。
+type Tick = Closure<dyn FnMut()>;
+
+/// 動きのこまの間（ミリ秒）。
+const FRAME_MS: f64 = 50.0;
 
 /// 画面を起こす。
 #[wasm_bindgen]
@@ -48,7 +62,7 @@ pub fn start() -> Result<(), JsValue> {
         .ok_or("#screen が無い")?
         .dyn_into()?;
     // WebGL2 を使えなくても、画面は起こす（絵の代わりに訳を出し、字の一覧は出す）。
-    let painter = Painter::new(canvas)
+    let painter = Painter::new(canvas.clone())
         .inspect_err(|error| {
             web_sys::console::warn_2(&JsValue::from_str("絵を描けない"), error);
         })
@@ -59,7 +73,14 @@ pub fn start() -> Result<(), JsValue> {
         screen,
         page: Page::find(doc.clone())?,
         painter,
-        quads: 0,
+        scene: Scene::default(),
+        load: None,
+        drawn: 0.0,
+        still: window
+            .match_media("(prefers-reduced-motion: reduce)")
+            .ok()
+            .flatten()
+            .is_some_and(|query| query.matches()),
     }));
     render(&shell);
     reload(&shell);
@@ -101,6 +122,36 @@ pub fn start() -> Result<(), JsValue> {
     });
     doc.add_event_listener_with_callback("click", click.as_ref().unchecked_ref())?;
     click.forget();
+
+    // ブラウザが WebGL の context を取り上げた時（GPU の process の落ちなど）。
+    // 既定の扱いを止めておくと、戻った時に知らせが来る。戻ったら、page を読み込み直して
+    // 描く物（program・buffer）を作り直す（持っている状態は /api/board から 1 度で戻る）。
+    let lost = Closure::<dyn FnMut(Event)>::new(|event: Event| event.prevent_default());
+    canvas.add_event_listener_with_callback("webglcontextlost", lost.as_ref().unchecked_ref())?;
+    lost.forget();
+    let restored = Closure::<dyn FnMut()>::new({
+        let window = window.clone();
+        move || {
+            let _ = window.location().reload();
+        }
+    });
+    canvas.add_event_listener_with_callback(
+        "webglcontextrestored",
+        restored.as_ref().unchecked_ref(),
+    )?;
+    restored.forget();
+
+    // 動く物（脈・粒）が在る間は、こまごとに描き直す。
+    let again: Rc<RefCell<Option<Tick>>> = Rc::new(RefCell::new(None));
+    let next = Closure::<dyn FnMut()>::new({
+        let (shell, again) = (shell.clone(), again.clone());
+        move || {
+            frame(&mut shell.borrow_mut());
+            request(again.borrow().as_ref());
+        }
+    });
+    *again.borrow_mut() = Some(next);
+    request(again.borrow().as_ref());
 
     if let Some(body) = doc.body() {
         body.dataset().set("state", "ready")?;
@@ -180,29 +231,101 @@ async fn fetch(url: &str) -> Result<Vec<u8>, Failure> {
 /// 全て描き直す（HTML の字・canvas・`data-` の欄）。
 fn render(shared: &Shared) {
     let mut shell = shared.borrow_mut();
-    // 使う人の所の時差（UTC からの分。`getTimezoneOffset` は符号が逆）。
-    let offset = -(js_sys::Date::new_0().get_timezone_offset() as i32);
-    if let Err(error) = shell.page.render(&shell.screen, offset) {
+    if let Err(error) = shell.page.render(&shell.screen, offset()) {
         web_sys::console::error_2(&JsValue::from_str("字を置けない"), &error);
     }
     paint(&mut shell);
 }
 
-/// canvas を描き直し、`data-` の欄を書く。
-fn paint(shell: &mut Shell) {
-    if let Some(painter) = &mut shell.painter {
-        let (width, height) = painter.css_size();
-        let quads = shell
-            .screen
-            .board()
-            .map(|board| base(board, width, height))
-            .unwrap_or_default();
-        let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
-        painter.load(&floats(&quads), ratio);
-        painter.draw(js_sys::Date::now() / 1000.0);
-        shell.quads = quads.len();
+/// 次のこまで `next` を呼ぶように頼む。
+fn request(next: Option<&Tick>) {
+    let (Some(window), Some(next)) = (web_sys::window(), next) else {
+        return;
+    };
+    if let Err(error) = window.request_animation_frame(next.as_ref().unchecked_ref()) {
+        web_sys::console::warn_2(&JsValue::from_str("次のこまを頼めない"), &error);
     }
+}
+
+/// 使う人の所の時差（UTC からの分。`getTimezoneOffset` は符号が逆）。
+fn offset() -> i32 {
+    -(js_sys::Date::new_0().get_timezone_offset() as i32)
+}
+
+/// 今の見方の絵。`now` は UNIX のミリ秒。
+fn picture(shell: &Shell, (width, height): (f32, f32), now: f64) -> Scene {
+    let Some(board) = shell.screen.board() else {
+        return Scene::default();
+    };
+    match shell.screen.view {
+        View::Ring => ring(&Input {
+            board,
+            width,
+            height,
+            now: now as i64,
+            offset_minutes: offset(),
+            seconds: if shell.still { 0.0 } else { now / 1000.0 },
+            load: shell.load,
+        }),
+        View::Lanes => Scene {
+            quads: base(board, width, height),
+            ..Scene::default()
+        },
+    }
+}
+
+/// 明滅に使う時刻（秒）。動きを抑える時は 0。
+fn beat(shell: &Shell, now: f64) -> f64 {
+    if shell.still { 0.0 } else { now / 1000.0 }
+}
+
+/// canvas を描き直し、絵に重ねる字と `data-` の欄を書く。
+fn paint(shell: &mut Shell) {
+    let now = js_sys::Date::now();
+    let size = shell.painter.as_ref().map(Painter::css_size);
+    let scene = size.map_or_else(Scene::default, |size| picture(shell, size, now));
+    let seconds = beat(shell, now);
+    if let Some(painter) = &mut shell.painter {
+        let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+        painter.load(&floats(&scene.quads), ratio);
+        painter.draw(seconds);
+    }
+    if let Err(error) = shell.page.labels(&scene.labels) {
+        web_sys::console::error_2(&JsValue::from_str("絵の字を置けない"), &error);
+    }
+    shell.scene = scene;
     write(shell);
+}
+
+/// 動きの 1 こま。動く物が在る時計の輪だけ、絵を描き直す（字と `data-` の欄は、読み直した時に書く）。
+fn frame(shell: &mut Shell) {
+    if shell.still || !shell.scene.animated || shell.screen.view != View::Ring {
+        return;
+    }
+    // 脈と粒はゆっくり動くので、描くのは毎秒 20 こままで（開いたままの画面が GPU と CPU を使い続けない）。
+    let now = js_sys::Date::now();
+    if now - shell.drawn < FRAME_MS {
+        return;
+    }
+    shell.drawn = now;
+    let Some(size) = shell.painter.as_ref().map(Painter::css_size) else {
+        return;
+    };
+    // 中心の光の load を、読んだ値へ少しずつ寄せる（値の替わりを滑らかに見せる）。
+    let read = shell
+        .screen
+        .board()
+        .and_then(|board| board.state.ready())
+        .and_then(|state| state.load1);
+    shell.load = match (shell.load, read) {
+        (Some(shown), Some(read)) => Some(shown + (read - shown) * 0.15),
+        (_, read) => read,
+    };
+    let scene = picture(shell, size, now);
+    if let Some(painter) = &mut shell.painter {
+        painter.update(&floats(&scene.quads));
+        painter.draw(now / 1000.0);
+    }
 }
 
 /// 今の path（`location.pathname`）。
@@ -221,7 +344,17 @@ fn write(shell: &Shell) {
         return;
     };
     let status = shell.screen.status();
-    let quads = shell.quads.to_string();
+    let quads = shell.scene.quads.len().to_string();
+    // 時計の輪の物の数（ほかの見方では空）。
+    let ring = shell.screen.view == View::Ring && shell.screen.board().is_some();
+    let count = |n: usize| if ring { n.to_string() } else { String::new() };
+    let scene = &shell.scene;
+    let (arcs, dashes, grains, tracks) = (
+        count(scene.permits),
+        count(scene.asks),
+        count(scene.runs),
+        count(scene.tracks),
+    );
     let data = body.dataset();
     for (name, value) in [
         ("lang", status.lang),
@@ -235,6 +368,10 @@ fn write(shell: &Shell) {
         ("notices", status.notices.as_str()),
         ("load", status.load.as_str()),
         ("quads", quads.as_str()),
+        ("ringPermits", arcs.as_str()),
+        ("ringAsks", dashes.as_str()),
+        ("ringRuns", grains.as_str()),
+        ("ringTracks", tracks.as_str()),
     ] {
         if let Err(error) = data.set(name, value) {
             web_sys::console::warn_2(

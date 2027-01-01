@@ -1,12 +1,14 @@
 //! canvas の横に置く HTML（wasm の時だけ）: 上の帯（名と版・見方の tab・読んだ時刻）・読みの字・横の一覧。
 //! 字は全て HTML の字（`textContent`。HTML として読ませない）なので、選べて、ブラウザの検索で引ける。
-//! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の属性は書かない）。
+//! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の字は書かない。絵に重ねる字の位置だけ、CSSOM で `left`・`top` を置く）。
 //! 押した時の動き（tab の `data-view`）は `web.rs` が、`document` で 1 度だけ聞く。
 use resource_scheduler_view_core::{NAME, VERSION};
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use web_sys::{Document, Element};
+use web_sys::{Document, Element, HtmlElement};
 
 use crate::list::{Group, clock, groups};
+use crate::ring::Label;
 use crate::state::{Screen, View};
 use crate::words::{t, t_with};
 
@@ -16,6 +18,7 @@ pub struct Page {
     band: Element,
     note: Element,
     no_canvas: Element,
+    labels: Element,
     list: Element,
     canvas: Element,
     licenses: Element,
@@ -32,6 +35,7 @@ impl Page {
             band: get("band")?,
             note: get("note")?,
             no_canvas: get("no-canvas")?,
+            labels: get("labels")?,
             list: get("list")?,
             canvas: get("screen")?,
             licenses: get("licenses")?,
@@ -85,6 +89,21 @@ impl Page {
             for group in groups(board, lang, offset_minutes) {
                 self.group(&group)?;
             }
+        }
+        Ok(())
+    }
+
+    /// 絵に重ねる字を置き直す（位置は、style の値として書く。`style` 属性の字は書かない）。
+    pub fn labels(&self, labels: &[Label]) -> Result<(), JsValue> {
+        self.labels.set_text_content(None);
+        for label in labels {
+            let tag: HtmlElement = self.doc.create_element("span")?.dyn_into()?;
+            tag.set_class_name(&format!("tag tag-{}", label.kind));
+            tag.set_text_content(Some(&label.text));
+            let style = tag.style();
+            style.set_property("left", &format!("{:.1}px", label.x))?;
+            style.set_property("top", &format!("{:.1}px", label.y))?;
+            self.labels.append_child(&tag)?;
         }
         Ok(())
     }

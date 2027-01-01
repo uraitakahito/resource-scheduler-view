@@ -108,6 +108,42 @@ body[data-canvas="off"] #screen {
   text-align: center;
 }
 
+/* 絵に重ねる字（時計の輪の目盛り・メンバーの Key・中心の load）。位置は画面の code が決める。 */
+#labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg);
+  text-shadow: 0 0 4px #000, 0 0 2px #000;
+}
+
+.tag-tick {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-ask {
+  color: var(--mute);
+}
+
+.tag-load {
+  font-size: clamp(20px, 3.4vw, 40px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-canvas="off"] #labels {
+  display: none;
+}
+
 #note {
   position: absolute;
   left: 16px;

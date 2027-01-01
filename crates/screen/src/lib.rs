@@ -15,6 +15,7 @@ pub mod list;
 #[cfg(target_arch = "wasm32")]
 mod page;
 pub mod paint;
+pub mod ring;
 pub mod state;
 #[cfg(target_arch = "wasm32")]
 mod web;

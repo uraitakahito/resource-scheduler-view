@@ -2,7 +2,7 @@
 
 resource-scheduler-view は、CPU の割り当てのスケジューラー（[resource-scheduler](https://github.com/uraitakahito/resource-scheduler)）の今の様子を見せる画面。データは resource-scheduler の API から読むだけにする。
 
-作っている途中で、今は土台の段。在るのは、サーバー（`resource-scheduler-view-server`）のアクセス制御・`/healthz`・resource-scheduler の読みと控え・それを画面の形にして返す `/api/board`・それを読む画面（WebAssembly。上の帯・絵の下地・横の字の一覧）。見方は 3 つ（時計の輪・時間の帯・奥行きの道）で、見方ごとの絵は段ごとに順に足す（[画面](screen.md)）。起こし方は [動かす](run.md)、版の出し方は [release を出す](release.md)、作り方は [開発](development.md) にある。
+作っている途中で、今は時計の輪の段。在るのは、サーバー（`resource-scheduler-view-server`）のアクセス制御・`/healthz`・resource-scheduler の読みと控え・それを画面の形にして返す `/api/board`・それを読む画面（WebAssembly。上の帯・時計の輪の絵・横の字の一覧）。見方は 3 つ（時計の輪・時間の帯・奥行きの道）で、見方ごとの絵は段ごとに順に足す（[画面](screen.md)）。起こし方は [動かす](run.md)、版の出し方は [release を出す](release.md)、作り方は [開発](development.md) にある。
 
 - サーバーは、画面の file を配り、`/healthz` と `/api/board` に答える（[画面が読む API](api.md)）。既定では `127.0.0.1` で待ち受け、host の中からだけ届く。
 - サーバーは、resource-scheduler の読む操作 8 つを呼び、答えを短く控えて（5 秒・60 秒・15 秒）、`/api/board` で節ごとに返す。resource-scheduler の一部が読めなくても、読めた節は返す。resource-scheduler には読むだけで、書かない。聞く先は設定 `RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL`（[動かす](run.md)）。
