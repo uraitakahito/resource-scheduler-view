@@ -85,10 +85,18 @@ test('見方の tab を押すと、読み込み直さずに見方と URL が替�
   await expect(body(page)).toHaveAttribute('data-view', 'lanes');
   await expect(body(page)).toHaveAttribute('data-board', 'ready');
   await expect(page.locator('#list section')).toHaveCount(8);
-  // 時間の帯の絵は、まだ下地（load の光 1 つと、今の割り当ての四角 2 つ）。輪の物と、輪に重ねる字は無い。
-  await expect(body(page)).toHaveAttribute('data-quads', '3');
+  // 時間の帯: 列 2 本（線の値の lightMax）・帯にした割り当て 5 つ（今の 2 つ・先の 2 つ・過ぎた 1 つ）・頼みの点線 2 つ・
+  // 回の帯 5 つ（流れている 3 つ・終わった 2 つ）。輪の物の数は空。
+  await expect(body(page)).toHaveAttribute('data-lanes-tracks', '2');
+  await expect(body(page)).toHaveAttribute('data-lanes-permits', '5');
+  await expect(body(page)).toHaveAttribute('data-lanes-asks', '2');
+  await expect(body(page)).toHaveAttribute('data-lanes-runs', '5');
   await expect(body(page)).toHaveAttribute('data-ring-permits', '');
-  await expect(page.locator('#labels .tag')).toHaveCount(0);
+  // 絵に重ねる字: 時刻の目盛り（HH:MM）と線の値 3 つ・割り当ての Key・頼みの Key。
+  await expect(page.locator('#labels .tag-key')).toHaveCount(5);
+  await expect(page.locator('#labels .tag-ask')).toHaveText(['member-g', 'member-h']);
+  await expect(page.locator('#labels .tag-tick').first()).toHaveText(/^\d\d:\d\d$/);
+  await expect(page.locator('#labels .tag-tick').filter({ hasText: /^\d+$/ })).toHaveText(['20', '40', '50']);
   expect(problems).toEqual([]);
 });
 
