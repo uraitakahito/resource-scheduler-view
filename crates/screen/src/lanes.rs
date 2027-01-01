@@ -195,14 +195,16 @@ pub fn lanes(input: &Input) -> Scene {
         let (y, half_h) = (height * y, height * half_h);
         // 過ぎた分は薄く、これからの分は明るく。
         if from < now {
-            scene
-                .quads
-                .push(bar(from, until.min(now), y, half_h, faded(color, 0.22)));
+            scene.quads.push(Quad {
+                shape: Shape::Block,
+                ..bar(from, until.min(now), y, half_h, faded(color, 0.22))
+            });
         }
         if until > now {
-            scene
-                .quads
-                .push(bar(from.max(now), until, y, half_h, color));
+            scene.quads.push(Quad {
+                shape: Shape::Block,
+                ..bar(from.max(now), until, y, half_h, color)
+            });
         }
         let middle = if until > now {
             (from.max(now) + until) / 2
@@ -423,7 +425,7 @@ mod tests {
         let bars: Vec<_> = scene
             .quads
             .iter()
-            .filter(|q| q.shape == Shape::Bar && (q.color == LIGHT || q.color == HEAVY))
+            .filter(|q| q.shape == Shape::Block && (q.color == LIGHT || q.color == HEAVY))
             .collect();
         // 軽い割り当て（10〜30 分。今は 20 分）の、これからの分: 今から 30 分まで、上の列。
         let band = (LANES_BOTTOM - LANES_TOP) / 2.0;

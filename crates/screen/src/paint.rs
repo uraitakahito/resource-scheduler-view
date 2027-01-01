@@ -30,6 +30,8 @@ pub enum Shape {
     Arc,
     /// 点線の弧。
     Dashed,
+    /// 面: 四角の全体が明るく、縁だけ淡い（時間の帯の割り当て）。
+    Block,
 }
 
 /// 弧の形。角は、上（12 時）が 0 で時計回りのラジアン。半径は、四角の半分の幅を 1 とした比。
@@ -82,6 +84,7 @@ pub fn floats(quads: &[Quad]) -> Vec<f32> {
             Shape::Orb => 1.0,
             Shape::Arc => 2.0,
             Shape::Dashed => 3.0,
+            Shape::Block => 4.0,
         };
         for (u, v) in CORNERS {
             out.extend([q.x + u * q.half_w, q.y + v * q.half_h, u, v]);
