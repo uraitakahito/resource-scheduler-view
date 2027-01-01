@@ -1,0 +1,16 @@
+# resource-scheduler-view の本（mdBook）。作るのは `mdbook build docs`。CI の docs.yml と push の前の確かめは、`ci/docs-build.sh` で作り、ERROR・WARN の行が出たら落とす。
+[book]
+title = "resource-scheduler-view"
+description = "CPU の割り当てのスケジューラー（resource-scheduler）の今の様子を見せる画面"
+language = "ja"
+src = "src"
+
+[build]
+build-dir = "book"
+# SUMMARY.md に在って file の無い章を、空のページで作らずに落とす（既定の true では、黙って空の file を作る）。
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/uraitakahito/resource-scheduler-view"
+edit-url-template = "https://github.com/uraitakahito/resource-scheduler-view/edit/main/docs/{path}"
+site-url = "/resource-scheduler-view/"

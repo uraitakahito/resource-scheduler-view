@@ -1,0 +1,21 @@
+# CPU の割り当てのスケジューラー（resource-scheduler）の今の様子を見せる画面と、それを配るサーバー（resource-scheduler-view-server）。
+# server は crates/server、server と画面の両方が使う物（画面の名と版）は crates/core。
+# 今は骨だけ（server は、アクセス制御・/healthz・作っている途中と書いた代わりの画面を持つ）。
+[workspace]
+members = ["crates/server", "crates/core"]
+resolver = "3"
+
+[workspace.package]
+# 版はここだけに書く（上げ方は docs/src/release.md）。
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

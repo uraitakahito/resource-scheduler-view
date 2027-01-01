@@ -1,0 +1,10 @@
+# resource-scheduler-view の芯: server（crates/server）と画面が使う物を置く所。
+# 画面を持たず、async でもない。今あるのは、画面の名と版だけ。
+# HTTP・時計・file には触れない。
+[package]
+name = "resource-scheduler-view-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
