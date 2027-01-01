@@ -194,6 +194,58 @@ pub const WORDS: &[(&str, &str, &str)] = &[
         "回が流れているか分からない",
         "A run may not be running",
     ),
+    // 手の卓
+    ("hands-title", "手の卓", "Hands desk"),
+    (
+        "hands-hint",
+        "ここから押した事は、resource-scheduler に書かれます。名と訳を書いてから押します（名は記録に「view:名」で残ります）",
+        "What you press here is written to resource-scheduler. Write your name and a reason first (the name is recorded as \"view:name\")",
+    ),
+    (
+        "hands-off",
+        "この画面は見るだけです（手の卓は切）",
+        "This screen is read-only (the hands desk is off)",
+    ),
+    ("hands-by", "名", "Name"),
+    ("hands-why-label", "訳", "Reason"),
+    ("hands-auto-stop", "自動を止める", "Stop auto"),
+    ("hands-auto-resume", "自動を戻す", "Resume auto"),
+    ("hands-scope", "自動の範囲", "Auto scope"),
+    ("hands-scope-put", "範囲を置く", "Put scope"),
+    ("hands-take", "受け取る", "Take"),
+    ("hands-done", "送りました", "Sent"),
+    (
+        "hands-not-taken",
+        "もう受け取ってあるか、無い知らせでした",
+        "Already taken, or no such notice",
+    ),
+    (
+        "hands-refused",
+        "断られました（{ $why }）",
+        "Refused ({ $why })",
+    ),
+    ("hands-status", "状態 { $status }", "status { $status }"),
+    (
+        "hands-name",
+        "名を書く（{ $n } 字まで）",
+        "Write your name (up to { $n } characters)",
+    ),
+    (
+        "hands-why",
+        "訳を書く（{ $n } 字まで）",
+        "Write a reason (up to { $n } characters)",
+    ),
+    (
+        "hands-scope-number",
+        "範囲の数は、1 から { $n } までの整数で書く",
+        "Scope numbers must be integers from 1 to { $n }",
+    ),
+    (
+        "hands-scope-kinds",
+        "種は、英小文字・数字・- で 1 つ以上書く",
+        "Write at least one kind (lowercase letters, digits and -)",
+    ),
+    ("hands-body", "本文を読めない", "the body could not be read"),
     // 自動の割り当て
     ("auto-state", "入り切り", "State"),
     ("auto-on", "入", "on"),

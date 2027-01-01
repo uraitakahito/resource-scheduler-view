@@ -48,6 +48,10 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 test "$(code -H 'Host: evil.example' "$url/healthz")" = 403
 test "$(code -X POST -H 'Origin: https://evil.example' --data '{}' "$url/")" = 403
 test "$(code -X POST --data '{}' "$url/")" = 405
+# 手の卓は既定で切: /healthz の hands が off で、手の卓の道も、画面と同じ形の要求を断る（403）。Origin が無ければ 405。
+jq -e '.hands == "off"' "$tmp/healthz.json" >/dev/null || ng "/healthz の hands が off でない: $(cat "$tmp/healthz.json")"
+test "$(code -X PUT -H "Origin: $url" -H 'x-resource-scheduler-view: hands' -H 'Content-Type: application/json' --data '{"on":false,"by":"member-a","why":"example"}' "$url/api/hands/auto")" = 403
+test "$(code -X PUT -H 'x-resource-scheduler-view: hands' -H 'Content-Type: application/json' --data '{"on":false,"by":"member-a","why":"example"}' "$url/api/hands/auto")" = 405
 # 断る答えは、restJson1 の形（header に型の名・本文は JSON の message）。
 for header in 'Host: evil.example' 'Origin: https://evil.example'; do
   curl -s -D "$tmp/forbidden-head.txt" -o "$tmp/forbidden.json" -X POST -H "$header" --data '{}' "$url/"
@@ -122,10 +126,10 @@ test "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0 || ng "SIGTERM で
 docker start "$name"
 up | tee "$tmp/healthz.json"
 jq -e '.status == "ok" and .web == "built"' "$tmp/healthz.json" >/dev/null
-# 起きた時の行に、版・待ち受ける所・聞く先が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
+# 起きた時の行に、版・待ち受ける所・聞く先・手の卓の入り切り（既定は切）が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
 logs=$(mktemp)
 docker logs "$name" >"$logs" 2>&1
-grep -q "resource-scheduler-view .* listen=0.0.0.0:8825 upstream=http://127.0.0.1:8812$" "$logs" || ng "起きた時の行が無い"
+grep -q "resource-scheduler-view .* listen=0.0.0.0:8825 upstream=http://127.0.0.1:8812 hands=off$" "$logs" || ng "起きた時の行が無い"
 grep -q 'signal SIGTERM' "$logs" || ng "SIGTERM を受けた行が無い"
 rm -f "$logs"
 echo "image は動く: ${image}"

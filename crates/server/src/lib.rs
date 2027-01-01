@@ -1,13 +1,16 @@
 //! resource-scheduler-view の server: CPU の割り当てのスケジューラー（resource-scheduler）の今の様子を見せる画面を配る所。
 //!
 //! 今あるのは: 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
+//! 手の卓（`hands.rs`。入れて起こした時だけ在る、resource-scheduler へ書く 3 つの操作の中継）・
 //! 画面を配るパス（`/` と見方の `/lanes`・`/road`、その style・script・wasm・tab の印。`web.rs`）・画面と一緒に配る物の許しの文
 //! （`/licenses/<名>`。`licenses.rs`）・画面が読むパス（`/api/board`。[`board`]。resource-scheduler の今の様子を読んで控え、画面の形にして返す。呼ぶ所は `upstream.rs`）。
 //! disk には何も書かない（読んだ答えと load の直近 60 分を、memory に控えるだけ）。鍵も token も持たない。
+//! resource-scheduler へ書くのは、手の卓を入れて起こした時の 3 つの操作だけ（既定は切で、読むだけ）。
 pub mod board;
 pub mod config;
 mod errors;
 mod guard;
+mod hands;
 mod licenses;
 mod upstream;
 mod web;
@@ -21,7 +24,7 @@ use axum::extract::Path;
 use axum::http::{HeaderMap, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post, put};
 use tower_http::compression::CompressionLayer;
 
 pub use crate::licenses::{DEFAULT_DIR as DEFAULT_LICENSES_DIR, HTML_CSP as LICENSES_HTML_CSP};
@@ -49,6 +52,8 @@ pub struct Config {
     pub upstream: String,
     /// 読んだ答えを控える長さ（既定は [`board::Keep`] の既定）。
     pub keep: board::Keep,
+    /// 手の卓（resource-scheduler へ書く 3 つの操作の中継）を入れるか（既定は切。切なら、書く道そのものを置かない）。
+    pub hands: bool,
 }
 
 impl Default for Config {
@@ -58,6 +63,7 @@ impl Default for Config {
             licenses_dir: PathBuf::from(DEFAULT_LICENSES_DIR),
             upstream: config::DEFAULT_UPSTREAM_URL.to_owned(),
             keep: board::Keep::default(),
+            hands: false,
         }
     }
 }
@@ -67,6 +73,7 @@ impl Config {
     pub fn from_settings(settings: &config::Settings) -> Self {
         Self {
             upstream: settings.upstream.url(),
+            hands: settings.hands,
             ..Self::default()
         }
     }
@@ -79,11 +86,15 @@ pub fn app() -> Router {
 
 /// 動かす Router（設定を渡す）。tokio の runtime の中で呼ぶ（今の状態を読み続ける見回りを起こす）。
 pub fn app_with(config: Config) -> Router {
-    let reader = Arc::new(board::Reader::new(&config.upstream, config.keep));
+    let reader = Arc::new(board::Reader::new(
+        &config.upstream,
+        config.keep,
+        config.hands,
+    ));
     board::Reader::watch(&reader);
     let licenses_dir = Arc::new(config.licenses_dir);
     let mut router = Router::new()
-        .route("/healthz", get(healthz))
+        .route("/healthz", get(move || healthz(config.hands)))
         .route(
             licenses::PATH,
             get(move |Path(name): Path<String>| async move {
@@ -92,8 +103,19 @@ pub fn app_with(config: Config) -> Router {
         )
         .route(
             resource_scheduler_view_core::board::API,
-            get(board::board).with_state(reader),
+            get(board::board).with_state(reader.clone()),
         );
+    // 手の卓の 3 つの道は、入れて起こした時だけ置く（切なら、code に届く道が無い）。
+    if config.hands {
+        use resource_scheduler_view_core::hands::{AUTO, NOTICES, SCOPE, TAKE};
+        router = router.merge(
+            Router::new()
+                .route(AUTO, put(hands::auto))
+                .route(SCOPE, put(hands::scope))
+                .route(&format!("{NOTICES}{{id}}{TAKE}"), post(hands::take))
+                .with_state(reader),
+        );
+    }
     for (n, asset) in web::ASSETS.iter().enumerate() {
         router = router.route(
             asset.path,
@@ -113,13 +135,13 @@ pub fn app_with(config: Config) -> Router {
             config.timeout,
             guard::timeout,
         ))
-        .layer(middleware::from_fn(guard::guard))
+        .layer(middleware::from_fn_with_state(config.hands, guard::guard))
         // 一番外に置く。guard が断った答えにも付く。
         .layer(middleware::from_fn(guard::stamp))
 }
 
 /// `GET /healthz`: resource-scheduler-view 自身が生きているか。resource-scheduler には依らない。
-async fn healthz() -> Response {
+async fn healthz(hands: bool) -> Response {
     let now = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
@@ -129,6 +151,8 @@ async fn healthz() -> Response {
         "now": now,
         // 埋め込んだ画面が、build した物（built）か、代わりの物（placeholder）か。
         "web": web::KIND,
+        // 手の卓（書く操作）を入れて起こしてあるか。
+        "hands": if hands { "on" } else { "off" },
     });
     (
         [(header::CONTENT_TYPE, "application/json")],

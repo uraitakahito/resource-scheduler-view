@@ -16,12 +16,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use resource_scheduler_view_core::board::API;
+use resource_scheduler_view_core::hands::{HEADER, HEADER_VALUE};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Element, Event, HtmlCanvasElement, MouseEvent, PointerEvent};
 
 use crate::gl::Painter;
+use crate::hands::{Call, outcome, unanswered, unsent};
 use crate::lanes::lanes;
 use crate::page::Page;
 use crate::paint::{floats, patch_floats};
@@ -240,12 +242,99 @@ pub fn start() -> Result<(), JsValue> {
     Ok(())
 }
 
-/// 押した物。見方の tab なら、読み込み直さずに見方を替える。
+/// 手の卓の釦を押した時: 書いた欄から要求を作り（名と訳が無い・数の形が違えば、送らずに訳を出す）、送って、結果を卓に出す。
+fn pressed(shell: &Shared, press: &Element) {
+    let call = {
+        let shell = shell.borrow();
+        let form = shell.page.form();
+        let call = match press.get_attribute("data-hand").as_deref() {
+            Some("auto") => form.auto(press.get_attribute("data-on").as_deref() == Some("true")),
+            Some("scope") => form.scope(),
+            Some("take") => {
+                let Some(id) = press
+                    .get_attribute("data-id")
+                    .and_then(|id| id.parse().ok())
+                else {
+                    return;
+                };
+                form.take(id)
+            }
+            _ => return,
+        };
+        match call {
+            Ok(call) => call,
+            Err(why) => {
+                shell.page.result(false, &unsent(shell.screen.lang, &why));
+                return;
+            }
+        }
+    };
+    let shell = shell.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        let answer = send(&call).await;
+        {
+            let shell = shell.borrow();
+            let lang = shell.screen.lang;
+            let (ok, words) = match &answer {
+                Some((status, body)) => outcome(lang, *status, body),
+                None => (false, unanswered(lang)),
+            };
+            shell.page.result(ok, &words);
+        }
+        // 書いた後の今を、すぐ読み直す。
+        reload(&shell);
+    });
+}
+
+/// 手の卓の要求を送る。答えの状態と本文（答えが無ければ `None`）。
+/// 画面だけが付ける header と、JSON の本文の型を付ける（`Origin` はブラウザが付ける）。
+async fn send(call: &Call) -> Option<(u16, Vec<u8>)> {
+    let warn = |error: JsValue| {
+        web_sys::console::warn_2(&JsValue::from_str("手の卓の要求が答えない"), &error);
+    };
+    let window = web_sys::window()?;
+    let headers = web_sys::Headers::new().map_err(warn).ok()?;
+    headers
+        .set("content-type", "application/json")
+        .map_err(warn)
+        .ok()?;
+    headers.set(HEADER, HEADER_VALUE).map_err(warn).ok()?;
+    let init = web_sys::RequestInit::new();
+    init.set_method(call.method);
+    init.set_headers(&headers);
+    init.set_body(&JsValue::from_str(&call.body));
+    init.set_signal(Some(&web_sys::AbortSignal::timeout_with_u32(
+        FETCH_TIMEOUT_MS,
+    )));
+    let response: web_sys::Response =
+        JsFuture::from(window.fetch_with_str_and_init(&call.path, &init))
+            .await
+            .map_err(warn)
+            .ok()?
+            .dyn_into()
+            .map_err(warn)
+            .ok()?;
+    let status = response.status();
+    let body = JsFuture::from(response.array_buffer().map_err(warn).ok()?)
+        .await
+        .map_err(warn)
+        .ok()?;
+    Some((status, js_sys::Uint8Array::new(&body).to_vec()))
+}
+
+/// 押した物。手の卓の釦なら、その操作を送る。見方の tab なら、読み込み直さずに見方を替える。
 fn clicked(shell: &Shared, event: &MouseEvent) {
-    let Some(tab) = event
+    let target = event
         .target()
-        .and_then(|target| target.dyn_into::<Element>().ok())
-        .and_then(|element| element.closest("a[data-view]").ok().flatten())
+        .and_then(|target| target.dyn_into::<Element>().ok());
+    if let Some(press) = target
+        .as_ref()
+        .and_then(|element| element.closest("button[data-hand]").ok().flatten())
+    {
+        pressed(shell, &press);
+        return;
+    }
+    let Some(tab) = target.and_then(|element| element.closest("a[data-view]").ok().flatten())
     else {
         return;
     };
@@ -463,7 +552,15 @@ fn write(shell: &Shell) {
     } else {
         String::new()
     };
+    let hands = match shell.screen.board() {
+        Some(board) if board.hands => "on",
+        Some(_) => "off",
+        None => "",
+    };
     let data = body.dataset();
+    if let Err(error) = data.set("hands", hands) {
+        web_sys::console::warn_2(&JsValue::from_str("data-hands を書けない"), &error);
+    }
     for (name, value) in [
         ("lang", status.lang),
         ("view", status.view),

@@ -6,7 +6,8 @@
 //! 4. [`limit`]: 本文を上限まで読む。超えれば 413。
 //!
 //! browser に画面を出す所なので、アクセス制御を自分の入口に持つ。
-//! resource-scheduler-view は書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
+//! 既定では書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
+//! 手の卓を入れて起こした時（[`crate::Config::hands`]）だけ、その 3 つの path への書く要求を、条件が全て揃えば通す（[`guard`]）。
 //! 断る答えは [`reply`] の形。[`guard`] が断った要求は、記録に 1 行残す（問い合わせごとの行は出さない。
 //! resource-scheduler-view は volume を持たず、記録は stdout だけなので）。
 use std::time::Duration;
@@ -18,6 +19,8 @@ use axum::middleware::Next;
 use axum::response::Response;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 
+use resource_scheduler_view_core::hands;
+
 use crate::BODY_LIMIT;
 use crate::errors::{Text, reply};
 
@@ -26,8 +29,14 @@ use crate::errors::{Text, reply};
 /// - `GET`・`HEAD` のほかの要求に `Origin` が付いていれば 403（browser の中のページからは書かせない）。
 /// - `GET`・`HEAD` のほかの要求は、`Origin` が無くても 405（書くパスは無い。本文も読まない）。
 ///
+/// 手の卓を入れて起こした時（`hands` が真）だけ、手の卓の 3 つの path（[`hands::accepts`]）への書く要求を、次の全てが揃えば通す。
+/// 1 つでも欠ければ 403（ほかのページ・form・shell の素の要求からは押させない）:
+/// - `Origin` が自分の origin（`http://<Host の字>`）。
+/// - 画面だけが付ける header（[`hands::HEADER`]）が在る。
+/// - 本文の型が `application/json`。
+///
 /// `HEAD` は `GET` にして通し、答えの本文を捨てる（状態と header は `GET` と同じ。縮めて流す答えでも）。
-pub async fn guard(mut request: Request, next: Next) -> Response {
+pub async fn guard(State(hands): State<bool>, mut request: Request, next: Next) -> Response {
     let host = request
         .headers()
         .get(header::HOST)
@@ -42,6 +51,17 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
         );
     }
     if request.method() != Method::GET && request.method() != Method::HEAD {
+        if hands && hands::accepts(request.method().as_str(), request.uri().path()) {
+            if !from_screen(&request) {
+                refused("hands", &request);
+                return reply(
+                    StatusCode::FORBIDDEN,
+                    "Forbidden",
+                    &Text::new("errors.hands"),
+                );
+            }
+            return next.run(request).await;
+        }
         if request.headers().contains_key(header::ORIGIN) {
             refused("origin", &request);
             return reply(
@@ -88,6 +108,20 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
     } else {
         response
     }
+}
+
+/// 手の卓の書く要求が、この server が配った画面から来た形か（`Host` は [`guard`] が先に見てある）。
+fn from_screen(request: &Request) -> bool {
+    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
+    let own = header("host").map(|host| format!("http://{host}"));
+    let origin = header("origin").is_some() && header("origin") == own.as_deref();
+    let marked = header(hands::HEADER) == Some(hands::HEADER_VALUE);
+    let json = header("content-type").is_some_and(|v| {
+        v.split(';')
+            .next()
+            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/json"))
+    });
+    origin && marked && json
 }
 
 /// 何も流さず、大きさも言わない本文（`HEAD` の答えで、流す本文の代わりに置く）。

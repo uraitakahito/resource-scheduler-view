@@ -27,7 +27,7 @@ async fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str = "使い方: resource-scheduler-view-server（環境変数 RESOURCE_SCHEDULER_VIEW_LISTEN・RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL で起きる）";
+const USAGE: &str = "使い方: resource-scheduler-view-server（環境変数 RESOURCE_SCHEDULER_VIEW_LISTEN・RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL・RESOURCE_SCHEDULER_VIEW_HANDS で起きる）";
 
 /// 起きて、止める合図まで受け続ける。
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
@@ -49,10 +49,11 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     // 待ち受けた所を出す（port を 0 にして空いた port を取らせた時も、取れた port が読める）。
     // 聞く先（resource-scheduler）には、起きる時には聞かない（画面が読む時に聞く）。
     tracing::info!(
-        "{NAME} {} listen={} upstream={}",
+        "{NAME} {} listen={} upstream={} hands={}",
         env!("CARGO_PKG_VERSION"),
         listener.local_addr()?,
         settings.upstream.url(),
+        if settings.hands { "on" } else { "off" },
     );
     let app = resource_scheduler_view::app_with(resource_scheduler_view::Config::from_settings(
         &settings,

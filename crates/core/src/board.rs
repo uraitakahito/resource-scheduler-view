@@ -49,6 +49,9 @@ pub struct Board {
     pub auto: Section<Auto>,
     /// 過ぎた分（直近 30 分の、空けた割り当てと終わった回）。
     pub past: Section<Past>,
+    /// 手の卓（書く操作）を入れて起こしてあるか。偽なら、画面は見るだけ。
+    #[serde(default)]
+    pub hands: bool,
 }
 
 /// 今の状態。

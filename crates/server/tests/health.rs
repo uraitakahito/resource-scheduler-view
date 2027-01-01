@@ -24,5 +24,7 @@ async fn healthz_は_ok_と版と今の時刻と_画面の種類を_json_で返�
     // 画面（wasm）が、build した物か、代わりの物か。
     let web = json["web"].as_str().unwrap_or_else(|| panic!("{body}"));
     assert!(web == "built" || web == "placeholder", "{web}");
-    assert_eq!(json.as_object().unwrap().len(), 4, "{body}");
+    // 手の卓（書く 3 つの操作）は、設定で入れなければ切。
+    assert_eq!(json["hands"], "off");
+    assert_eq!(json.as_object().unwrap().len(), 5, "{body}");
 }

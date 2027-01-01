@@ -242,6 +242,115 @@ body[data-canvas="off"] #labels {
   grid-template-columns: 1fr auto;
 }
 
+/* 手の卓（server を手の卓を入れて起こした時だけ、押す物が出る。切なら 1 行だけ） */
+#hands {
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
+}
+
+#hands .readonly {
+  margin: 0;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+#hands h2,
+#hands h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+#hands h3 {
+  color: var(--fg);
+}
+
+#hands .hint {
+  margin: 0 0 8px;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+#hands .fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+
+#hands label {
+  color: var(--mute);
+  font-size: 12px;
+}
+
+#hands input {
+  width: 9em;
+  padding: 3px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+#hands #hands-why,
+#hands #hands-kinds {
+  width: 22em;
+}
+
+#hands button {
+  padding: 3px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--warn);
+  font: inherit;
+  cursor: pointer;
+}
+
+#hands button:disabled {
+  border-color: var(--edge);
+  color: var(--mute);
+  cursor: default;
+}
+
+#hands .hand {
+  margin-bottom: 8px;
+}
+
+#hands .hand .now {
+  margin-right: 12px;
+}
+
+#hands .rows {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+#hands .rows .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+#hands .result {
+  margin: 0;
+  min-height: 1.5em;
+}
+
+#hands .result[data-ok="true"] {
+  color: var(--accent);
+}
+
+#hands .result[data-ok="false"] {
+  color: var(--warn);
+}
+
 #foot {
   padding: 4px 16px;
   border-top: 1px solid var(--edge);

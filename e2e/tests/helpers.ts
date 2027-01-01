@@ -4,6 +4,9 @@ import { expect, type Page } from '@playwright/test';
 /** 試験する resource-scheduler-view（baseURL と同じ）。 */
 export const SERVER = `http://127.0.0.1:${process.env.RESOURCE_SCHEDULER_VIEW_E2E_PORT}`;
 
+/** 手の卓を入れて起こした resource-scheduler-view（相手は、別に起こした代わり）。 */
+export const HANDS = `http://127.0.0.1:${process.env.RESOURCE_SCHEDULER_VIEW_E2E_HANDS_PORT}`;
+
 /** console の誤り・script の例外・CSP の違反を集める。警告は数えない。 */
 export function collectProblems(page: Page): string[] {
   const problems: string[] = [];
