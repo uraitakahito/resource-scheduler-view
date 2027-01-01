@@ -11,6 +11,7 @@
 //! 見方ごとの絵: [`ring`]（時計の輪）・[`lanes`]（時間の帯）・[`road`]（奥行きの道）。
 #[cfg(target_arch = "wasm32")]
 mod gl;
+pub mod hands;
 pub mod lanes;
 pub mod list;
 #[cfg(target_arch = "wasm32")]

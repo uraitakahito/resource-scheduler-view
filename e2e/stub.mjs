@@ -1,5 +1,5 @@
 // resource-scheduler の代わり（手元で画面を試す時と、公開する写しを撮る時だけが使う。作り物の data）。答えは、定義
-// （model/resource-scheduler/）の restJson1 の形で、resource-scheduler-view が読む操作だけに答える（ほかのパスは 404、GET でなければ 405）:
+// （model/resource-scheduler/）の restJson1 の形で、resource-scheduler-view が読む操作と、手の卓が書く 3 つの操作だけに答える（ほかのパスは 404、ほかの method は 405）:
 //   GET /healthz            ok
 //   GET /state              今の状態。load は、時刻でゆっくり上下する（2〜26 ほど）
 //   GET /lines              線の値
@@ -9,6 +9,9 @@
 //   GET /notices            知らせ 1 つ
 //   GET /scope              自動の範囲と入り切り
 //   GET /records/history    過ぎた分（空けた割り当て 1 つ・終わった回 2 つ）。引数 from・until（RFC 3339）が無ければ 400
+//   PUT /auto               自動の入り切りを替える（本文 {on, by}）。この process の memory の上だけで替わる
+//   PUT /scope              自動の範囲を置く（本文 {scope, by}）。長さの上限が線の値（60 分）を越えれば 400（断りの見本）
+//   POST /notices/{id}/take 知らせを受け取った事にする（本文 {by}）。在れば一覧から外して taken: true、無ければ false
 // 本物と同じく、Host が 127.0.0.1・localhost（port は問わない）でない要求は 403 で断る。
 // 割り当て・回・頼みの時刻は、起きた時刻から決める（起こしてから時がたつと、今の線が割り当ての上を進む。1 時間ほどで全て過ぎる）。
 //   STUB_LISTEN  待ち受ける所（既定は 127.0.0.1:0。取れた port を、起きた行 `listen=127.0.0.1:<port>` に出す）
@@ -62,9 +65,9 @@ const ASKS = [
   }),
 ];
 
-const NOTICES = [{ id: 7, kind: 'askExpired', at: at(-12), key: 'member-i' }];
+let NOTICES = [{ id: 7, kind: 'askExpired', at: at(-12), key: 'member-i' }];
 
-const SCOPE = {
+let SCOPE = {
   auto: true,
   scope: { kinds: ['cargo', 'vitest', 'playwright'], maxMinutes: 20, maxRuns: 8, maxPer30: 8, loadBelow: 20, pollSeconds: 30, keeperWaitMinutes: 30 },
 };
@@ -99,13 +102,50 @@ function send(response, status, body, kind) {
 }
 const error = (response, status, kind, message) => send(response, status, { message }, kind);
 
+/** 書く 3 つの操作（手の卓の試しの相手。替わるのは、この process の memory の上だけ）。 */
+function write(request, response, path) {
+  const taking = /^\/notices\/(\d+)\/take$/.exec(path);
+  const known = (request.method === 'PUT' && (path === '/auto' || path === '/scope')) || (request.method === 'POST' && taking);
+  if (!known) return error(response, 405, 'MethodNotAllowed', '書けるのは PUT /auto・PUT /scope・POST /notices/{id}/take だけ');
+  const chunks = [];
+  request.on('data', (chunk) => chunks.push(chunk));
+  request.on('end', () => {
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      return error(response, 400, 'SerializationException', '読めない本文');
+    }
+    if (typeof body?.by !== 'string' || body.by === '') return error(response, 400, 'ValidationException', 'by が無い');
+    console.log(`stub write ${request.method} ${path} by=${body.by}`);
+    if (path === '/auto') {
+      if (typeof body.on !== 'boolean') return error(response, 400, 'ValidationException', 'on が無い');
+      SCOPE = { ...SCOPE, auto: body.on };
+      return send(response, 200, { auto: SCOPE.auto });
+    }
+    if (path === '/scope') {
+      const scope = body.scope;
+      if (typeof scope !== 'object' || scope === null) return error(response, 400, 'ValidationException', 'scope が無い');
+      if (!(scope.maxMinutes <= LINES.maxMinutes)) {
+        return error(response, 400, 'ValidationException', `長さの上限は ${LINES.maxMinutes} 分まで（作り物の断り）`);
+      }
+      SCOPE = { ...SCOPE, scope };
+      return send(response, 200, { scope: SCOPE.scope });
+    }
+    const id = Number(taking[1]);
+    const taken = NOTICES.some((notice) => notice.id === id);
+    NOTICES = NOTICES.filter((notice) => notice.id !== id);
+    return send(response, 200, { taken });
+  });
+}
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   const host = (request.headers.host ?? '').replace(/:\d+$/, '');
   if (host !== '127.0.0.1' && host !== 'localhost') {
     return error(response, 403, 'Forbidden', 'Host は 127.0.0.1 か localhost だけを受ける');
   }
-  if (request.method !== 'GET') return error(response, 405, 'MethodNotAllowed', 'GET だけ');
+  if (request.method !== 'GET') return write(request, response, url.pathname);
   const now = Date.now();
   switch (url.pathname) {
     case '/healthz': return send(response, 200, { status: 'ok', version: '0.0.0', now: iso(now) });

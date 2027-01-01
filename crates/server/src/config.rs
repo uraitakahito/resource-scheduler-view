@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `RESOURCE_SCHEDULER_VIEW_LISTEN` | 待ち受ける所 | `127.0.0.1:8825` |
 //! | `RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL` | resource-scheduler の API の聞く先。`http://<host>:<port>` の形 | `http://127.0.0.1:8812` |
+//! | `RESOURCE_SCHEDULER_VIEW_HANDS` | 手の卓（resource-scheduler へ書く 3 つの操作）を入れるか。`on` か `off` | `off` |
 //!
 //! ここに無い名は読まない。空の値は、無いのと同じ。
 //! 聞く先は、server だけが読む先（画面は読まず、CSP にも書かない）。
@@ -21,6 +22,8 @@ pub struct Settings {
     pub listen: String,
     /// resource-scheduler の API の聞く先（`RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL`）。
     pub upstream: Upstream,
+    /// 手の卓を入れるか（`RESOURCE_SCHEDULER_VIEW_HANDS`。既定は切）。
+    pub hands: bool,
 }
 
 /// 呼ぶ先の API の聞く先。
@@ -59,6 +62,15 @@ impl Settings {
             listen: get("RESOURCE_SCHEDULER_VIEW_LISTEN")
                 .unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
             upstream: upstream("RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL", DEFAULT_UPSTREAM_URL)?,
+            hands: match get("RESOURCE_SCHEDULER_VIEW_HANDS").as_deref() {
+                None | Some("off") => false,
+                Some("on") => true,
+                Some(other) => {
+                    return Err(format!(
+                        "RESOURCE_SCHEDULER_VIEW_HANDS は on か off（{other}）"
+                    ));
+                }
+            },
         })
     }
 }
@@ -106,6 +118,21 @@ mod tests {
         assert_eq!(settings.upstream.url(), "http://127.0.0.1:8812");
         assert_eq!(DEFAULT_LISTEN, "127.0.0.1:8825");
         assert_eq!(DEFAULT_UPSTREAM_URL, "http://127.0.0.1:8812");
+        assert!(!settings.hands);
+    }
+
+    #[test]
+    fn 手の卓は_on_と書いた時だけ入り_ほかの字は断る() {
+        let hands = |value: &str| read(&[("RESOURCE_SCHEDULER_VIEW_HANDS", value)]);
+        assert!(hands("on").unwrap().hands);
+        assert!(!hands("off").unwrap().hands);
+        assert!(!hands("").unwrap().hands);
+        for bad in ["ON", "true", "1", "yes", " on"] {
+            assert_eq!(
+                hands(bad).unwrap_err(),
+                format!("RESOURCE_SCHEDULER_VIEW_HANDS は on か off（{bad}）")
+            );
+        }
     }
 
     #[test]

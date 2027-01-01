@@ -6,8 +6,10 @@
 //! - [`text`] は、画面に出す字（訳の鍵と値。server が答えに書き、画面が選んだ言語で組む）。
 //! - [`section`] は、答えの節ごとの成否（読めた中身か、読めなかった訳）。
 //! - [`board`] は、`GET /api/board` の答え（resource-scheduler の今の様子）と、load の直近の点の覚え方。
+//! - [`hands`] は、手の卓（書く 3 つの操作）の path と本文の形。
 
 pub mod board;
+pub mod hands;
 pub mod section;
 pub mod text;
 

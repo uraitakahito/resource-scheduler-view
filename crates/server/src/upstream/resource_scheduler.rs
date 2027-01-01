@@ -1,13 +1,15 @@
-//! resource-scheduler を呼ぶ所（決まりは [`super`]）。使うのは、読む操作 8 つ。
+//! resource-scheduler を呼ぶ所（決まりは [`super`]）。使うのは、読む操作 8 つと、手の卓の書く操作 3 つ（`SetAuto`・`PutScope`・`TakeNotice`）。
 //!
 //! 生成した client の型を、芯の型（[`resource_scheduler_view_core::board`]）に写す。生成した client は、答えに無い要る欄を
 //! 空の字・1970-01-01・0 で埋めるので（`serde_util.rs` の `*_correct_errors`）、Key と id の字・時刻（0 も）・数（負の数）を
 //! 確かめ、合わなければ読めない答えとする。決まった字（種・状態など）は、知らない字も受けて、そのまま運ぶ。
 use aws_smithy_types::DateTime;
+use axum::http::StatusCode;
 use resource_scheduler_client::types;
 use resource_scheduler_view_core::board::{
     Ask, Auto, Lines, NamedCores, Notice, PAST_LOOKBACK_MILLIS, Past, Permit, Run, Source, State,
 };
+use resource_scheduler_view_core::hands::Scope;
 use resource_scheduler_view_core::text::Text;
 
 use super::{Upstream, ask, millis};
@@ -175,6 +177,73 @@ impl Upstream {
         .ok_or_else(|| self.unreadable("ListHistory"))?;
         past.trim();
         Ok(past)
+    }
+}
+
+/// 書く操作を 1 つ呼ぶ。resource-scheduler が断った時（4xx と、その訳の字）は、状態と訳をそのまま返す。
+/// ほかの落ち（つながらない・時間切れ・5xx・読めない答え）は 502 と、決まった訳。
+macro_rules! write {
+    ($upstream:expr, $operation:ident $(, $set:ident($value:expr))*) => {
+        $upstream
+            .client
+            .$operation()
+            $(.$set($value))*
+            .customize()
+            .mutate_request(ask())
+            .send()
+            .await
+            .map_err(|e| {
+                use aws_smithy_types::error::metadata::ProvideErrorMetadata;
+                let status = e
+                    .raw_response()
+                    .and_then(|r| StatusCode::from_u16(r.status().as_u16()).ok())
+                    .filter(StatusCode::is_client_error);
+                let said = e
+                    .as_service_error()
+                    .and_then(|e| e.message())
+                    .filter(|m| !m.is_empty())
+                    .map(str::to_owned);
+                // 記録に書くのは、読む操作と同じ（状態と型の名まで）。
+                let reason = $upstream.reason(&e);
+                match (status, said) {
+                    (Some(status), Some(said)) => (status, Text::plain(said)),
+                    _ => (StatusCode::BAD_GATEWAY, reason),
+                }
+            })
+    };
+}
+
+impl Upstream {
+    /// 自動を止める・戻す（`SetAuto`）。`by` は、記録に残す名。
+    pub async fn set_auto(&self, on: bool, by: &str) -> Result<(), (StatusCode, Text)> {
+        write!(self, set_auto, on(on), by(by)).map(|_| ())
+    }
+
+    /// 自動の範囲を置く（`PutScope`）。
+    pub async fn put_scope(&self, scope: &Scope, by: &str) -> Result<(), (StatusCode, Text)> {
+        let number = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+        let built = types::Scope::builder()
+            .set_kinds(Some(
+                scope
+                    .kinds
+                    .iter()
+                    .map(|k| types::Kind::from(k.as_str()))
+                    .collect(),
+            ))
+            .max_minutes(number(scope.max_minutes))
+            .max_runs(number(scope.max_runs))
+            .max_per30(number(scope.max_per30))
+            .load_below(number(scope.load_below))
+            .poll_seconds(number(scope.poll_seconds))
+            .keeper_wait_minutes(number(scope.keeper_wait_minutes))
+            .build()
+            .map_err(|_| (StatusCode::BAD_REQUEST, Text::new("hands-body")))?;
+        write!(self, put_scope, scope(built), by(by)).map(|_| ())
+    }
+
+    /// 知らせを受け取った事にする（`TakeNotice`）。この呼びで受け取ったか。
+    pub async fn take_notice(&self, id: i64, by: &str) -> Result<bool, (StatusCode, Text)> {
+        write!(self, take_notice, id(id), by(by)).map(|out| out.taken)
     }
 }
 

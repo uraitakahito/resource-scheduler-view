@@ -369,6 +369,7 @@ pub(crate) mod tests {
                 permits: vec![],
                 runs: vec![],
             }),
+            hands: false,
         }
     }
 

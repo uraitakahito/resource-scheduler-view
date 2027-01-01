@@ -37,6 +37,7 @@ fn ja(key: &'static str) -> &'static str {
         "errors.host" => "Host は 127.0.0.1 か localhost だけを受ける",
         "errors.origin" => "browser の中のページからは書けない",
         "errors.method" => "GET と HEAD だけを受ける",
+        "errors.hands" => "手の卓は、この画面から押した時だけ受ける",
         "errors.tooSlow.seconds" => "時間がかかりすぎた（{{n}} 秒）。少し待ってから送り直す",
         "errors.tooSlow.ms" => "時間がかかりすぎた（{{n}} ms）。少し待ってから送り直す",
         "errors.tooLarge" => "本文は {{n}} MiB まで",

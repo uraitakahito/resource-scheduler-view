@@ -1,5 +1,6 @@
 // 画面のブラウザの試験の設定。resource-scheduler の代わり（stub.mjs）と、同じ commit の
 // resource-scheduler-view-server を、それぞれが自分で取った port（127.0.0.1:0）で起こして向ける。ほかのサービスは要らない。
+// 手の卓（書く 3 つの操作）の試験のために、手の卓を入れた server と、その相手の代わりも、もう 1 組起こす。
 //   RESOURCE_SCHEDULER_VIEW_E2E_SERVER   起こす resource-scheduler-view-server の binary（既定は ../target/debug/resource-scheduler-view-server を cargo build してから）。
 //                                 画面を埋め込んだ物でなければならない（先に ci/build-web.sh を流す。tests/ready.setup.ts が /healthz で確かめる）
 //   RESOURCE_SCHEDULER_VIEW_E2E_CHANNEL  この環境に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
@@ -57,6 +58,22 @@ export default defineConfig({
       env: { RESOURCE_SCHEDULER_VIEW_LISTEN: '127.0.0.1:0' },
       wait: listening('resource_scheduler_view_e2e_port'),
       // cargo build の分も待つ。
+      timeout: 600_000,
+      reuseExistingServer: false,
+    },
+    {
+      // 手の卓の試験の相手（書く操作で中身が替わるので、上の代わりとは別に起こす）。
+      command: 'exec node stub.mjs',
+      env: { STUB_LISTEN: '127.0.0.1:0' },
+      wait: listening('resource_scheduler_view_e2e_hands_stub_port'),
+      timeout: 60_000,
+      reuseExistingServer: false,
+    },
+    {
+      // 手の卓を入れて起こした resource-scheduler-view（tests/hands.spec.ts だけが開く）。
+      command: `export RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL="http://127.0.0.1:$RESOURCE_SCHEDULER_VIEW_E2E_HANDS_STUB_PORT" && ${build}`,
+      env: { RESOURCE_SCHEDULER_VIEW_LISTEN: '127.0.0.1:0', RESOURCE_SCHEDULER_VIEW_HANDS: 'on' },
+      wait: listening('resource_scheduler_view_e2e_hands_port'),
       timeout: 600_000,
       reuseExistingServer: false,
     },

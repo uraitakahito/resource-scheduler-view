@@ -6,6 +6,10 @@
 
 - 奥行きの道（AI-138。`/road`）。先へ伸びる道を手前から眺める見方で、奥行きが時刻、手前の門が今。割り当てを道の上の箱で描く（軽い割り当ては列 1 本、重い割り当ては道の幅の全て。列の本数と見える長さは resource-scheduler の線の値から）。門を過ぎた分は薄い跡、右の肩の点線が頼み、門に浮かぶ粒が流れている回、地平の光が 1 分の load。絵を掴んで動かすと目の向きが替わり、2 度続けて押すと戻る。
   - 見方の tab が 3 つになった。`GET /road` が入口の HTML を返す（0.1.0 では 404）。画面の状態の欄に `data-road-*` が増え、`data-quads` は四辺形も数える。動かし方（設定・container の名・口）は変わらない。
+- 手の卓（AI-138）。画面から resource-scheduler へ書く操作を押す卓で、**既定は切**（切の画面は今までどおり見るだけで、下の帯に「見るだけ」と 1 行出る）。
+  - 設定 `RESOURCE_SCHEDULER_VIEW_HANDS`（`on` で入れる。既定 `off`。ほかの値では起きない）。入れた時だけ、書く道 3 つ（`PUT /api/hands/auto`・`PUT /api/hands/scope`・`POST /api/hands/notices/<番号>/take`）が在り、resource-scheduler の `SetAuto`・`PutScope`・`TakeNotice` を呼ぶ。ほかの書く操作は呼べない。
+  - 受けるのは、`Host` が `127.0.0.1`・`localhost`、`Origin` が自分の源、header `x-resource-scheduler-view: hands`、本文が JSON の全てが揃った要求だけ（欠ければ 403）。押す前に名と訳を書く（名は resource-scheduler の記録に `view:<名>`、訳は resource-scheduler-view の記録に残る）。守りと残る穴は、docs の「動かし方」の「手の卓」。
+  - `/healthz` と `/api/board` に欄 `hands` が増えた。起きた時の記録の行に `hands=on|off` が増えた。既定のままなら、動かし方は変わらない。
 
 ## 0.1.0
 

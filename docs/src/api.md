@@ -2,12 +2,13 @@
 
 在る道は、画面が読む `/api/board`（resource-scheduler の今の様子を、server が読んで控え、画面の形にして返す道）と、`/healthz` と、画面の file と、画面と一緒に配る物の許しの文（`/licenses/`）。
 
-resource-scheduler には server が聞く。画面は、ブラウザから同じ源の `/api/board` だけを読む（CSP の `connect-src 'self'`）。どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
+resource-scheduler には server が聞く。画面は、ブラウザから同じ源の `/api/board` だけを読む（CSP の `connect-src 'self'`）。既定では、どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。書く道は、手の卓を入れて起こした時だけ 3 つ在る（下の「手の卓」）。
 
 | 道 | 中身 |
 |---|---|
 | `GET /api/board` | resource-scheduler の今の様子（今の状態・load・線の値・割り当て・回・頼みの列・知らせ・自動の範囲・過ぎた分）。下の節 |
-| `GET /healthz` | resource-scheduler-view 自身が生きているか（版・今の時刻・埋め込んだ画面の種類）。resource-scheduler には聞かない |
+| `GET /healthz` | resource-scheduler-view 自身が生きているか（版・今の時刻・埋め込んだ画面の種類・手の卓の入り切り `hands`（`on`・`off`））。resource-scheduler には聞かない |
+| `PUT /api/hands/auto`・`PUT /api/hands/scope`・`POST /api/hands/notices/<番号>/take` | 手の卓（resource-scheduler へ書く 3 つの操作の中継）。**既定では無い**。下の「手の卓」 |
 | `GET /`・`GET /lanes`・`GET /road` | 画面の入口の HTML（どれも同じ物。[画面](screen.md)） |
 | `GET /app.css`・`GET /boot.js` | その style と、画面を起こす script |
 | `GET /screen.js`・`GET /screen_bg.wasm` | 画面（WebAssembly）と、それを読む JavaScript |
@@ -29,6 +30,7 @@ resource-scheduler の読む操作 8 つ（`GetState`・`GetLines`・`ListPermit
 - **決まった字はそのまま運ぶ**: 種・流し方・状態などの字は、resource-scheduler の字のまま（`cargo`・`permit`・`waiting` など）。resource-scheduler が後から足した字も、落とさずに運ぶ。
 - **無い欄は書かない**: 下の表で「在れば」と書いた欄は、値が無ければ欄ごと無い。
 - 読むだけの道。`POST` などの書く method は、アクセス制御の層が 405 で断る（`Origin` が付いていれば 403。下の「アクセス制御」）。
+- 欄 `hands`（真偽）は、server が手の卓を入れて起きているか。画面は、真の時だけ押す物を出す。
 
 ### 答え
 
@@ -343,8 +345,54 @@ host（resource-scheduler-view を動かす環境）の中からの、読む要�
 | 答えの頭までに 5 秒を超える | 503 | `Unavailable` | `errors.tooSlow.seconds` |
 
 - 見る順は、`Host` → `Origin` と method → 時間切れ → 本文の上限。
-- 405 の答えには `Allow: GET, HEAD` を付ける。書く道は無い（`/api/board` も読むだけ）。
+- 405 の答えには `Allow: GET, HEAD` を付ける。既定では書く道は無い（`/api/board` も読むだけ）。手の卓を入れた時の 3 つの道だけ、下の「手の卓」の条件が揃えば通す（欠ければ 403・`errors.hands`）。
 - `Host`・`Origin`・method で断った要求は、記録（stdout）に 1 行残す（訳・method・道・`Host`・`Origin`）。問い合わせごとの行は出さない。
+
+## 手の卓
+
+resource-scheduler へ書く操作を、画面から押すための中継。**既定では無い**（設定 `RESOURCE_SCHEDULER_VIEW_HANDS=on` で起こした時だけ在る。[動かし方](run.md) の「手の卓」）。切の間は、下の 3 つの道も、ほかの書く要求と同じに断る（`Origin` が付いていれば 403、無ければ 405）。
+
+| 道 | 本文（JSON） | resource-scheduler の操作 | 通った答え |
+|---|---|---|---|
+| `PUT /api/hands/auto` | `{"on": 真偽, "by": "名", "why": "訳"}` | `SetAuto`（自動の割り当てを止める・戻す） | `{}` |
+| `PUT /api/hands/scope` | `{"scope": {"kinds": ["cargo"], "maxMinutes": 20, "maxRuns": 8, "maxPer30": 8, "loadBelow": 20, "pollSeconds": 30, "keeperWaitMinutes": 30}, "by": "名", "why": "訳"}` | `PutScope`（自動の範囲を置く） | `{}` |
+| `POST /api/hands/notices/<番号>/take` | `{"by": "名", "why": "訳"}` | `TakeNotice`（知らせを受け取った事にする） | `{"taken": 真偽}`（もう受け取ってあった・無い番号なら偽） |
+
+中継するのは、この 3 つだけ。割り当てを置く・消す、線の値を替える、手の道へ切り替えるなどの操作は、入れても呼べない。
+
+### 受ける条件
+
+次の全てが揃った要求だけを受ける。1 つでも欠ければ 403（`errors.hands`）で、resource-scheduler には届かない。
+
+| 条件 | 訳 |
+|---|---|
+| `Host` が `127.0.0.1`・`localhost`（アクセス制御と同じ） | host の外から届いた要求を断る |
+| `Origin` が、自分の源（`http://<Host の値>`）と同じ | ほかの site の page からの要求を断る。ブラウザの外からの `Origin` の無い要求も断る |
+| header `x-resource-scheduler-view: hands` | form と、header を足せない要求（ほかの site からは、事前の問い合わせ無しに付けられない）を断る |
+| `Content-Type` が `application/json` | form の送り（`text/plain` など）を断る |
+
+- 本文は、上の表の欄だけを受ける（知らない欄・型の違う値・JSON でない本文は 400・`hands-body`）。
+- `by`（名）は 1〜40 字、`why`（訳）は 1〜200 字（前後の空白は除く。改行などの制御の字は受けない）。無ければ 400（`hands-name`・`hands-why`）。
+- 範囲の数は 1〜100000 の整数（400・`hands-scope-number`）、種は 1〜8 個で、英小文字・数字・`-` の 1〜20 字（400・`hands-scope-kinds`）。値が線の内かは resource-scheduler が判じ、断りはそのまま返す（下）。
+
+### 名と訳の行き先
+
+- resource-scheduler には、名を `view:<名>` にして渡す（resource-scheduler の記録に、画面から押した事と名が残る）。訳は渡さない（resource-scheduler の操作に訳の欄が無い）。
+- 訳は、resource-scheduler-view の記録（stdout）に 1 行残す: 操作・名・訳・中身（入り切りの向き・範囲の値・知らせの番号）・結果（`ok` か断りの状態）。
+- **名は、押す人が自分で書く字**で、server は誰が書いたかを確かめない。
+
+### 断りの形
+
+手の卓の道が断る答えは、`{"reason": <訳>}`（型は `application/json`）。`reason` は、画面の字の表で引く鍵と値（`{"key": "hands-name", "values": {"n": 40}}` の形）か、resource-scheduler の断りの字そのまま。
+
+| 状態 | いつ | `reason` |
+|---|---|---|
+| 400 | 本文・名・訳・範囲の形が違う（resource-scheduler に聞く前） | 鍵（`hands-body`・`hands-name`・`hands-why`・`hands-scope-number`・`hands-scope-kinds`） |
+| resource-scheduler の状態（4xx） | resource-scheduler が断った（値が線の外・手の道の間 など） | resource-scheduler の断りの字そのまま |
+| 502 | resource-scheduler に届かない・5xx を返した・答えを読めない | 鍵（`upstream-unreachable`・`upstream-returned` など。`/api/board` の節の訳と同じ） |
+
+- 通った時は、server が割り当て・知らせ・自動の範囲の控えを捨てる（次の `/api/board` が読み直すので、押した結果が 5 秒待たずに画面に出る）。
+- 受ける条件で断った要求（403）は、ほかの断りと同じ形（下の「断る答えの形」）で、記録に 1 行残す。
 
 ## 断る答えの形
 

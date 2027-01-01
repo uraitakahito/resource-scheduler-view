@@ -72,11 +72,13 @@ pub struct Reader {
     sampled: Mutex<Sampled>,
     lines: Slot<Section<Lines>>,
     fast: Slot<Fast>,
+    /// 手の卓を入れて起こしてあるか（答えの `hands` に出す）。
+    hands: bool,
 }
 
 impl Reader {
     /// `upstream` は聞く先（`http://<host>:<port>`）。
-    pub fn new(upstream: &str, keep: Keep) -> Self {
+    pub fn new(upstream: &str, keep: Keep, hands: bool) -> Self {
         Self {
             upstream: Upstream::new(upstream),
             keep,
@@ -88,7 +90,18 @@ impl Reader {
             }),
             lines: Mutex::new(None),
             fast: Mutex::new(None),
+            hands,
         }
+    }
+
+    /// 呼ぶ先（手の卓が書く時に使う）。
+    pub(crate) fn upstream(&self) -> &Upstream {
+        &self.upstream
+    }
+
+    /// 5 秒の組の控えを捨てる（手の卓が書いた後、次の答えに新しい値を出す）。
+    pub(crate) async fn forget(&self) {
+        *self.fast.lock().await = None;
     }
 
     /// 今の状態を [`Keep::state`] ごとに読み続ける（`reader` を持つ者が居なくなれば、終わる）。
@@ -127,6 +140,7 @@ impl Reader {
             notices: fast.notices,
             auto: fast.auto,
             past: fast.past,
+            hands: self.hands,
         }
     }
 
