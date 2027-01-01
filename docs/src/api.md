@@ -372,13 +372,14 @@ resource-scheduler へ書く操作を、画面から押すための中継。**�
 | `Content-Type` が `application/json` | form の送り（`text/plain` など）を断る |
 
 - 本文は、上の表の欄だけを受ける（知らない欄・型の違う値・JSON でない本文は 400・`hands-body`）。
-- `by`（名）は 1〜40 字、`why`（訳）は 1〜200 字（前後の空白は除く。改行などの制御の字は受けない）。無ければ 400（`hands-name`・`hands-why`）。
+- `by`（名）は 1〜40 字、`why`（訳）は 1〜200 字（前後の空白は除く。改行などの制御の字と、見えない字（行と段落の区切り・向きを替える字・幅の無い字）は受けない）。無ければ 400（`hands-name`・`hands-why`）。
 - 範囲の数は 1〜100000 の整数（400・`hands-scope-number`）、種は 1〜8 個で、英小文字・数字・`-` の 1〜20 字（400・`hands-scope-kinds`）。値が線の内かは resource-scheduler が判じ、断りはそのまま返す（下）。
 
 ### 名と訳の行き先
 
 - resource-scheduler には、名を `view:<名>` にして渡す（resource-scheduler の記録に、画面から押した事と名が残る）。訳は渡さない（resource-scheduler の操作に訳の欄が無い）。
-- 訳は、resource-scheduler-view の記録（stdout）に 1 行残す: 操作・名・訳・中身（入り切りの向き・範囲の値・知らせの番号）・結果（`ok` か断りの状態）。
+- 訳は、resource-scheduler-view の記録（stdout）に残す。resource-scheduler を呼ぶ前に `hands pressed` の行（操作・名・訳・中身＝入り切りの向き・範囲の値・知らせの番号）、答えが返った後に `hands` の行（操作・名・結果＝`ok` か断りの状態）。`hands pressed` の行だけが在って結果の行が無ければ、答えを待つ間に切れた要求で、resource-scheduler では書けていることが在る。
+- 読めなかった本文の字は、記録に写さない（決まった字と状態だけを出す）。
 - **名は、押す人が自分で書く字**で、server は誰が書いたかを確かめない。
 
 ### 断りの形
@@ -391,7 +392,7 @@ resource-scheduler へ書く操作を、画面から押すための中継。**�
 | resource-scheduler の状態（4xx） | resource-scheduler が断った（値が線の外・手の道の間 など） | resource-scheduler の断りの字そのまま |
 | 502 | resource-scheduler に届かない・5xx を返した・答えを読めない | 鍵（`upstream-unreachable`・`upstream-returned` など。`/api/board` の節の訳と同じ） |
 
-- 通った時は、server が割り当て・知らせ・自動の範囲の控えを捨てる（次の `/api/board` が読み直すので、押した結果が 5 秒待たずに画面に出る）。
+- 通った時は、server が割り当て・知らせ・自動の範囲の控えを古いと印す（次の `/api/board` が読み直すので、押した結果が 5 秒待たずに画面に出る）。
 - 受ける条件で断った要求（403）は、ほかの断りと同じ形（下の「断る答えの形」）で、記録に 1 行残す。
 
 ## 断る答えの形

@@ -7,6 +7,7 @@
 //!   （[`Reader::watch`]。resource-scheduler は load の過去を持たないので、ここで貯める。止めれば消える）。
 //! - 聞けなかった答えも、同じ長さ控える（止まった resource-scheduler を責め続けない）。
 //! - 節ごとに、読めた中身か訳を返す。どれかが読めなくても 200 で、読めた節は出す。
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -72,6 +73,8 @@ pub struct Reader {
     sampled: Mutex<Sampled>,
     lines: Slot<Section<Lines>>,
     fast: Slot<Fast>,
+    /// 5 秒の組の控えが古い（手の卓が書いた）。次の読みが、控えの新しさに依らず読み直す。
+    stale: AtomicBool,
     /// 手の卓を入れて起こしてあるか（答えの `hands` に出す）。
     hands: bool,
 }
@@ -90,6 +93,7 @@ impl Reader {
             }),
             lines: Mutex::new(None),
             fast: Mutex::new(None),
+            stale: AtomicBool::new(false),
             hands,
         }
     }
@@ -99,9 +103,10 @@ impl Reader {
         &self.upstream
     }
 
-    /// 5 秒の組の控えを捨てる（手の卓が書いた後、次の答えに新しい値を出す）。
-    pub(crate) async fn forget(&self) {
-        *self.fast.lock().await = None;
+    /// 5 秒の組の控えを古いと印す（手の卓が書いた後、次の答えに新しい値を出す）。
+    /// 控えの鍵は待たない（読み直しの最中でも、書いた答えをすぐ返す。最中の読みが書く前の値を控えても、印が残るので次が読み直す）。
+    pub(crate) fn forget(&self) {
+        self.stale.store(true, Ordering::Release);
     }
 
     /// 今の状態を [`Keep::state`] ごとに読み続ける（`reader` を持つ者が居なくなれば、終わる）。
@@ -192,7 +197,10 @@ impl Reader {
 
     async fn fast(&self) -> Fast {
         let mut slot = self.fast.lock().await;
+        // 印は、読む前に下ろす（読む間に書かれたら、また立つ）。
+        let stale = self.stale.swap(false, Ordering::AcqRel);
         if let Some((at, fast)) = &*slot
+            && !stale
             && at.elapsed() < self.keep.fast
         {
             return fast.clone();

@@ -107,7 +107,7 @@ container start resource-scheduler-view
 | 範囲を置く | 自動の範囲（割り当ててよい種・長さの上限・回数の上限・30 分の回数の上限・割り当てる load の線・聞き直しの間隔の上限・受け持ちの判じを待つ長さ） |
 | 受け取る | 知らせを 1 つ、受け取った事にする |
 
-- 押す前に、名と訳を書きます（空なら送りません）。名は resource-scheduler の記録に `view:<名>` で残り、訳は resource-scheduler-view の記録（`container logs resource-scheduler-view` の `hands` の行）に残ります。
+- 押す前に、名と訳を書きます（空なら送りません）。名は resource-scheduler の記録に `view:<名>` で残り、訳は resource-scheduler-view の記録（`container logs resource-scheduler-view` の `hands pressed` の行）に残ります。
 - resource-scheduler が断った時（値が線の外・手の道の間 など）は、その訳をそのまま卓に出します。
 - 割り当てを置く・消す、線の値を替える、手の道への切り替えは、卓からはできません。
 
@@ -127,7 +127,7 @@ container start resource-scheduler-view
 1. `curl -fsS http://127.0.0.1:8825/healthz` の `hands` が `on`。
 2. 画面の下の帯に「手の卓」が出て、範囲の欄に今の値が入っている。
 3. 名と訳を書き、範囲を**今の値のまま**「範囲を置く」で 1 度置く。「送りました」と出て、横の一覧の「自動の割り当て」が替わらず、resource-scheduler の記録に `view:<名>` が残る。
-4. `container logs resource-scheduler-view` に `hands` の行（操作・名・訳・結果）が出る。
+4. `container logs resource-scheduler-view` に、`hands pressed` の行（操作・名・訳・中身）と、結果の `hands` の行（操作・名・`result="ok"`）が出る。
 
 ### 切に戻す
 

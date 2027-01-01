@@ -55,6 +55,22 @@ pub fn accepts(method: &str, path: &str) -> bool {
     }
 }
 
+/// 記録を字として読む人を欺ける、見えない字か（行と段落の区切り・向きを替える字・幅の無い字）。
+/// 名は resource-scheduler の記録に、訳は画面の server の記録に残るので、どちらにも通さない。
+fn hidden(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+    )
+}
+
 /// 押した者の名と訳。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -66,11 +82,13 @@ pub struct Signed {
 }
 
 impl Signed {
-    /// 名と訳の形を見る（前後の空白を除いた物を返す）。空・長すぎ・制御の字は断る。
+    /// 名と訳の形を見る（前後の空白を除いた物を返す）。空・長すぎ・制御の字・見えない字（[`hidden`]）は断る。
     pub fn check(&self) -> Result<Self, Text> {
         let clean = |s: &str, max: usize, key: &'static str| {
             let s = s.trim();
-            let ok = !s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control);
+            let ok = !s.is_empty()
+                && s.chars().count() <= max
+                && !s.chars().any(|c| c.is_control() || hidden(c));
             if ok {
                 Ok(s.to_owned())
             } else {
@@ -222,7 +240,22 @@ mod tests {
         assert_eq!(signed("", "x").check(), Err(name.clone()));
         assert_eq!(signed("   ", "x").check(), Err(name.clone()));
         assert_eq!(signed(&"あ".repeat(41), "x").check(), Err(name.clone()));
-        assert_eq!(signed("a\nb", "x").check(), Err(name));
+        assert_eq!(signed("a\nb", "x").check(), Err(name.clone()));
+        // 見えない字（行の区切り・向きを替える字・幅の無い字）は、名にも訳にも通さない。
+        for hidden in [
+            '\u{2028}', '\u{2029}', '\u{202E}', '\u{200B}', '\u{2066}', '\u{FEFF}', '\u{00AD}',
+        ] {
+            assert_eq!(
+                signed(&format!("a{hidden}b"), "x").check(),
+                Err(name.clone()),
+                "{hidden:?}"
+            );
+            assert!(
+                signed("a", &format!("x{hidden}y")).check().is_err(),
+                "{hidden:?}"
+            );
+        }
+        assert!(signed("担当 A-1", "訳（見本）。").check().is_ok());
         assert!(signed(&"あ".repeat(40), "x").check().is_ok());
         assert_eq!(signed("a", "").check(), Err(why.clone()));
         assert_eq!(signed("a", &"x".repeat(201)).check(), Err(why.clone()));

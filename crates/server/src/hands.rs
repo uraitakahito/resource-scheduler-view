@@ -4,7 +4,8 @@
 //! - 中継するのは、自動の入り切り（`SetAuto`）・自動の範囲（`PutScope`）・知らせの受け取り（`TakeNotice`）の 3 つだけ。
 //!   割り当てを置く・消す、線の値、手の道の切り替え、記録の入れは、中継の code を持たない。
 //! - 要求がここへ届くのは、アクセス制御の層（`guard.rs`）が、`Host`・`Origin`・画面の header・本文の型を全て見た後。
-//! - 押した者の名と訳が無ければ断る。名は resource-scheduler の記録に `view:<名>` で残し、訳はここの記録（stdout）に 1 行残す。
+//! - 押した者の名と訳が無ければ断る。名は resource-scheduler の記録に `view:<名>` で残し、訳はここの記録（stdout）に残す
+//!   （呼ぶ前に `hands pressed` の行、返った後に結果の `hands` の行）。
 //!   名は自分で書く字で、誰が押したかを確かめる仕組みではない。
 //! - 数の形を見て、値が線に合うかは resource-scheduler に任せる。resource-scheduler が断った訳は、そのまま返す。
 use std::sync::Arc;
@@ -25,37 +26,41 @@ fn refuse(status: StatusCode, reason: Text) -> Response {
 }
 
 /// 本文を読めなかった時の答え。
+/// 記録には、決まった字と状態だけを出す（本文から引いた字を写さない。欄の名などに改行を入れて、偽の行を足せるため）。
 fn unreadable(rejection: &JsonRejection) -> Response {
-    tracing::info!(error = %rejection.body_text(), "hands: 本文を読めない");
+    tracing::info!(
+        status = rejection.status().as_u16(),
+        "hands: 本文を読めない"
+    );
     refuse(StatusCode::BAD_REQUEST, Text::new("hands-body"))
 }
 
-/// 押した跡を記録に 1 行残す（操作・名・訳・結果）。
-fn record(
-    operation: &str,
-    signed: &Signed,
-    detail: &str,
-    outcome: &Result<Done, (StatusCode, Text)>,
-) {
-    let result = match outcome {
-        Ok(_) => "ok".to_owned(),
-        Err((status, _)) => format!("refused {}", status.as_u16()),
-    };
+/// 押した跡を、resource-scheduler を呼ぶ前に記録に 1 行残す（操作・名・訳・中身）。
+/// 呼んだ後に答えを待つ側が落とされても（時間切れ・ブラウザが閉じた）、誰がなぜ押したかは残る。
+fn pressed(operation: &str, signed: &Signed, detail: &str) {
     tracing::info!(
         operation,
         by = signed.by,
         why = signed.why,
         detail,
-        result,
-        "hands"
+        "hands pressed"
     );
 }
 
+/// 結果を記録に 1 行残す（操作・名・結果）。
+fn record(operation: &str, signed: &Signed, outcome: &Result<Done, (StatusCode, Text)>) {
+    let result = match outcome {
+        Ok(_) => "ok".to_owned(),
+        Err((status, _)) => format!("refused {}", status.as_u16()),
+    };
+    tracing::info!(operation, by = signed.by, result, "hands");
+}
+
 /// 結果を答えにする（通ったら、控えを捨てて、次の `/api/board` に新しい値を出す）。
-async fn finish(reader: &Reader, outcome: Result<Done, (StatusCode, Text)>) -> Response {
+fn finish(reader: &Reader, outcome: Result<Done, (StatusCode, Text)>) -> Response {
     match outcome {
         Ok(done) => {
-            reader.forget().await;
+            reader.forget();
             Json(done).into_response()
         }
         Err((status, reason)) => refuse(status, reason),
@@ -75,18 +80,14 @@ pub async fn auto(
         Ok(signed) => signed,
         Err(reason) => return refuse(StatusCode::BAD_REQUEST, reason),
     };
+    pressed("SetAuto", &signed, if body.on { "on" } else { "off" });
     let outcome = reader
         .upstream()
         .set_auto(body.on, &signed.upstream_name())
         .await
         .map(|()| Done { taken: None });
-    record(
-        "SetAuto",
-        &signed,
-        if body.on { "on" } else { "off" },
-        &outcome,
-    );
-    finish(&reader, outcome).await
+    record("SetAuto", &signed, &outcome);
+    finish(&reader, outcome)
 }
 
 /// `PUT /api/hands/scope`: 自動の範囲を置く。
@@ -105,14 +106,15 @@ pub async fn scope(
     if let Err(reason) = body.scope.check() {
         return refuse(StatusCode::BAD_REQUEST, reason);
     }
+    let detail = serde_json::to_string(&body.scope).unwrap_or_default();
+    pressed("PutScope", &signed, &detail);
     let outcome = reader
         .upstream()
         .put_scope(&body.scope, &signed.upstream_name())
         .await
         .map(|()| Done { taken: None });
-    let detail = serde_json::to_string(&body.scope).unwrap_or_default();
-    record("PutScope", &signed, &detail, &outcome);
-    finish(&reader, outcome).await
+    record("PutScope", &signed, &outcome);
+    finish(&reader, outcome)
 }
 
 /// `POST /api/hands/notices/<番号>/take`: 知らせを受け取った事にする。
@@ -129,11 +131,12 @@ pub async fn take(
         Ok(signed) => signed,
         Err(reason) => return refuse(StatusCode::BAD_REQUEST, reason),
     };
+    pressed("TakeNotice", &signed, &id.to_string());
     let outcome = reader
         .upstream()
         .take_notice(id, &signed.upstream_name())
         .await
         .map(|taken| Done { taken: Some(taken) });
-    record("TakeNotice", &signed, &id.to_string(), &outcome);
-    finish(&reader, outcome).await
+    record("TakeNotice", &signed, &outcome);
+    finish(&reader, outcome)
 }
