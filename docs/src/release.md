@@ -2,7 +2,7 @@
 
 image は public で、だれでも取って中を見られます。**出すのは release の workflow（`.github/workflows/release.yml`）だけ**で、手元から `push` しません（手元の build には、commit していない file と、自分の home の path が入りえます）。resource-scheduler-view に CLI は無いので、release に付ける file もありません（許しの文は image の `/licenses` に入ります）。
 
-まだ release は出していません（版は `0.1.0` で、tag はまだ打っていません）。初めの release の前に、下の「GitHub の側で 1 度だけ要る設定」を見ます。
+初めの release は `0.1.0`（tag `v0.1.0`）です。GitHub の側の設定（下の「GitHub の側で 1 度だけ要る設定」）は、その前に置いてあります。
 
 1. `Cargo.toml` の `[workspace.package]` の `version` を上げ（`Cargo.lock` の `resource-scheduler-view`・`resource-scheduler-view-core`・`resource-scheduler-view-screen` の版も替わります。`cargo update -w --offline`）、`CHANGELOG.md` に `## <version>` の節を置く（「未公開」の節を `## <version>` にする）PR を merge します（tag は打ち直さないので、tag の前に替えます）。節には、動かし方（image・設定・container の名・口）が変われば書きます。
 2. main のその commit に tag `v<version>` を打ち、tag を push します。
