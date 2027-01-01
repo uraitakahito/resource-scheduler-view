@@ -103,6 +103,7 @@ pub fn groups(board: &Board, lang: Lang, offset_minutes: i32) -> Vec<Group> {
     ]
 }
 
+#[allow(clippy::ptr_arg)] // `Section<&Vec<T>>::map` に、そのまま渡す形。
 fn refs<T>(items: &Vec<T>) -> Vec<&T> {
     items.iter().collect()
 }
