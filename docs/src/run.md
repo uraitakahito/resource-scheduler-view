@@ -36,7 +36,7 @@ container run -d --name resource-scheduler-view -p 127.0.0.1:8825:8825 -m 200M -
 
 - resource-scheduler より先に起こしてもかまいません（起きる時には聞きません）。
 
-`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わります。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.1.0`）に替えて打ちます。起こした版は「確かめる」の 2 の `version` で見ます。
+`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わります。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.2.0`）に替えて打ちます。起こした版は「確かめる」の 2 の `version` で見ます。
 
 > [!WARNING]
 > `-p` には必ず `127.0.0.1:` を書きます。`-p 8825:8825` と書くと LAN に開きます。
@@ -146,13 +146,13 @@ RESOURCE_SCHEDULER_VIEW_LISTEN=127.0.0.1:18825 cargo run --bin resource-schedule
 
 ```sh
 curl -s http://127.0.0.1:18825/healthz
-# {"now":"…","status":"ok","version":"0.1.0","web":"built"}
+# {"hands":"off","now":"…","status":"ok","version":"0.2.0","web":"built"}
 ```
 
-起きた時の記録の行には、版と待ち受ける所と聞く先が出ます。
+起きた時の記録の行には、版と待ち受ける所と聞く先と手の卓の入り切りが出ます。
 
 ```text
-resource-scheduler-view 0.1.0 listen=127.0.0.1:18825 upstream=http://127.0.0.1:8812
+resource-scheduler-view 0.2.0 listen=127.0.0.1:18825 upstream=http://127.0.0.1:8812 hands=off
 ```
 
 聞く先を書かなければ、既定の `http://127.0.0.1:8812` の resource-scheduler を読みます（読むだけ）。そこに resource-scheduler が居なければ、`/api/board` の節が訳（`upstream-unreachable`）を持ちます。
