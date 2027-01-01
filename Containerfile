@@ -1,13 +1,14 @@
-# resource-scheduler-view の image。build の段で、静的な binary と、許しの文の一覧を作り、
-# 動かす段は空の image に binary 1 つと /licenses（配る時に添える許しの文）だけを置く。
+# resource-scheduler-view の image。build の段で、画面（WebAssembly）と、それを埋め込んだ静的な binary と、許しの文の一覧を作り、
+# 動かす段は空の image に binary 1 つと /licenses（配る時に添える許しの文。画面の分は server が /licenses/ のパスでも返す）だけを置く。
 # server は crates/server（package resource-scheduler-view・binary resource-scheduler-view-server）。image の中の path は /resource-scheduler-view-server。
 # data も鍵も持たない（volume も付けない）。
 # build の段の Rust の版は rust-toolchain.toml と合わせる（合わないと、build の中で別の版を取りに行く）。
 # image は、Docker の公式の image の写し（Amazon の ECR Public）から取る。Docker Hub は、CI の runner の共用の login が断られると、
 # code と関わりなく build が落ちる。digest は Docker Hub の物と同じ。上げ方は docs/src/development.md の「道具」。
 FROM public.ecr.aws/docker/library/rust:1.100.0-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33 AS build
-# curl は、下の cargo-about を取る。tar・gzip・sha256sum は、alpine に初めから在る物（busybox）で足りる。
-RUN apk add --no-cache musl-dev curl
+# bash は ci/build-web.sh が、curl は下の cargo-about と、ci/build-web.sh の wasm-bindgen の CLI を取るのに使う。
+# tar・gzip・sha256sum・awk は、alpine に初めから在る物（busybox）で足りる。
+RUN apk add --no-cache musl-dev bash curl
 # cargo-about（第三者の許しの文の一覧を作る道具）の release の binary。digest を確かめてから置く。
 # 版を上げる時は、版と 2 つの digest（release の *.sha256 の字）を一緒に替える。
 RUN set -eu; arch="$(uname -m)"; \
@@ -21,16 +22,26 @@ RUN set -eu; arch="$(uname -m)"; \
     echo "$sum  /tmp/cargo-about.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/cargo-about.tar.gz -C /usr/local/bin --strip-components=1 "$name/cargo-about"; \
     rm /tmp/cargo-about.tar.gz
+# 画面を WebAssembly にする時の target（rust-toolchain.toml にも書いてある）。この image の Rust は rustup で入れた物なので、
+# rustup で足せる。cargo が初めて動く時に rustup が足すのを当てにせず、ここで名指して入れる。
+RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src
 COPY . .
+# 画面（crates/screen）を wasm にして、crates/server/web/ に置く。wasm-bindgen の CLI は、script の中の表の digest と
+# 突き合わせて取る（alpine は musl なので、取るのは aarch64-unknown-linux-musl か x86_64-unknown-linux-musl の物）。
+RUN ci/build-web.sh
+# 上の画面を埋め込む（crates/server/build.rs）。画面が無いと代わりの物が埋め込まれるが、その image は
+# ci/smoke-image.sh が通さない（/healthz の web が built であることを見る）。
 RUN cargo build --release --locked -p resource-scheduler-view
-# 許しの文: 第三者の crate の一覧（cargo-about。about.toml・about.hbs）・Rust の std と
+# 許しの文: 第三者の crate の一覧（cargo-about。about.toml・about.hbs。server と、画面の wasm の 2 つ）・Rust の std と
 # その依存（toolchain が持つ COPYRIGHT-library.html）・static に入る musl libc（licenses/musl-COPYRIGHT）・
 # LICENSE も authors も持たない crate の著作権の行（licenses/third-party-holders.txt）・resource-scheduler-view 自身の LICENSE。
 # --frozen（offline）にするため、先に cargo fetch で全ての target の crate を取る。
 RUN cargo fetch --locked && mkdir /licenses \
  && cargo about generate --frozen --fail -m crates/server/Cargo.toml \
       -o /licenses/resource-scheduler-view-server.third-party.txt about.hbs \
+ && cargo about generate --frozen --fail -m crates/screen/Cargo.toml --target wasm32-unknown-unknown \
+      -o /licenses/resource-scheduler-view-web.third-party.txt about.hbs \
  && cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /licenses/rust-std-COPYRIGHT.html \
  && cp licenses/musl-COPYRIGHT licenses/third-party-holders.txt /licenses/ \
  && cp LICENSE /licenses/resource-scheduler-view-LICENSE

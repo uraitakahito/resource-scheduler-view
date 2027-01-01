@@ -1,0 +1,134 @@
+// 画面を、本物の resource-scheduler-view-server を相手に、作り物の上流（stub.mjs。今の割り当て 2 つ・先の割り当て 2 つ・
+// 流れている回 3 つ・頼み 2 つ・知らせ 1 つ）を読ませて、本物のブラウザで開く。
+// 字は HTML なので、一覧の行は DOM の要素として引ける。絵は canvas（WebGL2）なので、画面が `document.body` に書く
+// `data-` の欄（crates/screen/src/web.rs の write）を見る。
+import { expect, test } from '@playwright/test';
+import { body, collectProblems, openReady } from './helpers';
+
+const group = (id: string) => `#list section[data-group="${id}"]`;
+
+test('入口は時計の輪で、/api/board を読み、一覧に全ての節を出す（WebGL2 で描き、console の誤りと CSP の違反は 0）', async ({ page, request }) => {
+  const problems = collectProblems(page);
+  const board = await (await request.get('/api/board')).json();
+  await openReady(page);
+  await expect(page).toHaveTitle('resource-scheduler-view');
+  await expect(body(page)).toHaveAttribute('data-view', 'ring');
+  await expect(body(page)).toHaveAttribute('data-lang', 'ja');
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  await expect(page.locator('#no-canvas')).toBeHidden();
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  await expect(body(page)).toHaveAttribute('data-permits', '2');
+  await expect(body(page)).toHaveAttribute('data-upcoming', '2');
+  await expect(body(page)).toHaveAttribute('data-runs', String(board.runs.data.length));
+  await expect(body(page)).toHaveAttribute('data-asks', String(board.asks.data.length));
+  await expect(body(page)).toHaveAttribute('data-notices', '1');
+  await expect(body(page)).toHaveAttribute('data-load', /^\d+\.\d$/);
+  // 絵: load の光 1 つと、今の割り当ての四角 2 つ。
+  await expect(body(page)).toHaveAttribute('data-quads', '3');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  // 一覧の節の並びと、数。
+  await expect(page.locator('#list section')).toHaveCount(8);
+  expect(await page.locator('#list section').evaluateAll((all) => all.map((s) => (s as HTMLElement).dataset.group))).toEqual([
+    'now', 'permits', 'upcoming', 'runs', 'asks', 'notices', 'auto', 'lines',
+  ]);
+  await expect(page.locator(`${group('permits')} h2`)).toHaveText('今の割り当て2');
+  await expect(page.locator(`${group('permits')} .row .body`)).toHaveText(['member-a（example）', 'member-b（example）']);
+  await expect(page.locator(`${group('upcoming')} .row .body`)).toHaveText(['member-c（example）', 'member-d（example）']);
+  await expect(page.locator(`${group('upcoming')} .row`).first().locator('.mark')).toHaveText(['重い', 'push を待たせる']);
+  await expect(page.locator(`${group('runs')} .row .sub`)).toHaveText([
+    'cargo test --locked', 'vitest run test/example.test.ts', 'cargo clippy --locked --all-targets',
+  ]);
+  await expect(page.locator(`${group('notices')} .row .body`)).toHaveText('頼みが期限切れになった');
+  await expect(page.locator(`${group('now')} .row`).first()).toContainText('割り当てない線 50');
+  await expect(page.locator(`${group('auto')} .row`).first()).toHaveText('入り切り入');
+  await expect(page.locator('#note')).toBeHidden();
+  const contexts = await page.locator('canvas#screen').evaluate((canvas: HTMLCanvasElement) => ({
+    webgl2: canvas.getContext('webgl2') !== null,
+    width: canvas.width > 0 && canvas.height > 0,
+    label: canvas.getAttribute('aria-label'),
+  }));
+  expect(contexts).toEqual({ webgl2: true, width: true, label: expect.stringContaining('CPU の割り当て') });
+  expect(problems).toEqual([]);
+});
+
+test('見方の tab を押すと、読み込み直さずに見方と URL が替わり、戻るで戻る。/lanes を直に開いても同じ', async ({ page }) => {
+  const problems = collectProblems(page);
+  await openReady(page);
+  await expect(page.locator('#band a[data-view]')).toHaveText(['時計の輪', '時間の帯']);
+  await expect(page.locator('#band a[data-view="ring"]')).toHaveAttribute('aria-current', 'page');
+  // 読み込み直したら消える印を置く。
+  await page.evaluate(() => { (window as unknown as { kept: boolean }).kept = true; });
+  await page.locator('#band a[data-view="lanes"]').click();
+  await expect(body(page)).toHaveAttribute('data-view', 'lanes');
+  await expect(page).toHaveURL(/\/lanes$/);
+  await expect(page.locator('#band a[data-view="lanes"]')).toHaveAttribute('aria-current', 'page');
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  await page.goBack();
+  await expect(body(page)).toHaveAttribute('data-view', 'ring');
+  await expect(page).toHaveURL(/\/$/);
+  // キーボードでも替えられる（tab は link）。
+  await page.locator('#band a[data-view="lanes"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(body(page)).toHaveAttribute('data-view', 'lanes');
+  // 直に開く。
+  await openReady(page, '/lanes');
+  await expect(body(page)).toHaveAttribute('data-view', 'lanes');
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  await expect(page.locator('#list section')).toHaveCount(8);
+  expect(problems).toEqual([]);
+});
+
+test('字は HTML なので選べる（一覧の行を選んで、選んだ字を読める）', async ({ page }) => {
+  const problems = collectProblems(page);
+  await openReady(page);
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  const what = page.locator(`${group('permits')} .row .sub`).first();
+  await expect(what).toHaveText('見本の試験（cargo test を 3 回まで）');
+  await what.selectText();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('見本の試験');
+  expect(problems).toEqual([]);
+});
+
+test.describe('英語のブラウザ', () => {
+  test.use({ locale: 'en-US' });
+
+  test('字は英語になる', async ({ page }) => {
+    const problems = collectProblems(page);
+    await openReady(page);
+    await expect(body(page)).toHaveAttribute('data-lang', 'en');
+    await expect(body(page)).toHaveAttribute('data-board', 'ready');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('#band a[data-view]')).toHaveText(['Clock ring', 'Time lanes']);
+    await expect(page.locator(`${group('permits')} h2`)).toHaveText('Current permits2');
+    await expect(page.locator(`${group('notices')} .row .body`)).toHaveText('A request expired');
+    expect(problems).toEqual([]);
+  });
+});
+
+test('WebGL2 を使えないブラウザでも起き、絵の代わりに訳を出して、一覧は全て出す', async ({ page }) => {
+  const problems = collectProblems(page);
+  // WebGL2 を取れないブラウザの代わり。
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await openReady(page);
+  await expect(body(page)).toHaveAttribute('data-canvas', 'off');
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  await expect(page.locator('#no-canvas')).toHaveText(/このブラウザでは絵を描けません/);
+  await expect(page.locator('canvas#screen')).toBeHidden();
+  await expect(page.locator('#list section')).toHaveCount(8);
+  await expect(page.locator('#band a[data-view]')).toHaveCount(2);
+  expect(problems).toEqual([]);
+});
+
+test('画面のサーバーが答えなくなると、前に読めた物を残して訳を出し、戻れば消える', async ({ page }) => {
+  await openReady(page);
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  await page.route('**/api/board', (route) => route.fulfill({ status: 503, body: '' }));
+  await expect(body(page)).toHaveAttribute('data-board', 'stale');
+  await expect(page.locator('#note')).toHaveText('読み直せません（画面のサーバーが 503 を返した）。前に読めた物を出しています');
+  await expect(page.locator('#list section')).toHaveCount(8);
+  await page.unroute('**/api/board');
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  await expect(page.locator('#note')).toBeHidden();
+});

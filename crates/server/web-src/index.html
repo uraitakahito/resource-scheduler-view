@@ -6,12 +6,22 @@
 <title>resource-scheduler-view</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="app.css">
+<link rel="license" href="licenses/resource-scheduler-view-web.third-party.txt">
 </head>
-<body>
-<main>
-<h1>resource-scheduler-view</h1>
-<p lang="ja">CPU の割り当ての今の様子を見せる画面です。作っている途中で、まだ何も出ません。</p>
-<p lang="en">A screen that shows the current state of CPU permits. It is under construction and shows nothing yet.</p>
+<body data-state="loading">
+<header id="band"></header>
+<main id="main">
+<section id="stage">
+<canvas id="screen" role="img"></canvas>
+<p id="no-canvas" hidden></p>
+<p id="note" hidden></p>
+</section>
+<aside id="list"></aside>
 </main>
+<footer id="foot">
+<a id="licenses" href="licenses/resource-scheduler-view-web.third-party.txt">licenses</a>
+</footer>
+<p id="message" hidden></p>
+<script type="module" src="boot.js"></script>
 </body>
 </html>

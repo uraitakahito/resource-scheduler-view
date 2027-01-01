@@ -84,15 +84,15 @@ container start resource-scheduler-view
 ## 確かめる
 
 1. `container list` で `resource-scheduler-view` が `running`。
-2. `curl -fsS http://127.0.0.1:8825/healthz` が `{"now":"…","status":"ok","version":"<version>"}` の中身を返す（`version` が起こした版）。これは resource-scheduler-view 自身が生きているかで、resource-scheduler には聞きません。
+2. `curl -fsS http://127.0.0.1:8825/healthz` が `{"now":"…","status":"ok","version":"<version>","web":"built"}` の中身を返す（`version` が起こした版。**`web` が `built`**: 埋め込んだ画面が build した物。`placeholder` なら、画面の入っていない image）。これは resource-scheduler-view 自身が生きているかで、resource-scheduler には聞きません。
 3. `lsof -nP -iTCP:8825 -sTCP:LISTEN` が `127.0.0.1:8825` だけを出す（`*:` で始まる行があれば LAN に開いている）。
-4. ブラウザで `http://127.0.0.1:8825/` を開き、題「resource-scheduler-view」と、「作っている途中」の段落が出る（今は代わりの画面。[画面](screen.md)）。出ない時は、`container logs resource-scheduler-view` を読みます。起きた時の行は `resource-scheduler-view <version> listen=0.0.0.0:8825 upstream=http://resource-scheduler.box:8080` です。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
+4. ブラウザで `http://127.0.0.1:8825/` を開き、題が「resource-scheduler-view」で、[画面](screen.md) が出る。「画面を起こせません」と出る時は、その後ろの訳を読みます（ブラウザが WebAssembly か WebGL2 を使えない、など）。何も出ない時は、`container logs resource-scheduler-view` を読みます。起きた時の行は `resource-scheduler-view <version> listen=0.0.0.0:8825 upstream=http://resource-scheduler.box:8080` です。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
 5. `curl -fsS http://127.0.0.1:8825/api/board` が 200 で JSON を返し、`state`・`permits` などの節の `state` が `ready`（resource-scheduler を読めている）。`failed` なら、その節の `data.key` が訳です（`upstream-unreachable` なら、聞く先の設定と、resource-scheduler が起きているかを見ます。記録にも、聞けなかった操作の行が出ます）。答えには本物の様子（メンバーの Key・命令の形）が出るので、写しを公開する所に載せません。
 
 ## 決まり
 
 - **出すのは host の `127.0.0.1` だけ**: `-p` には必ず `127.0.0.1:` を書きます（上の「起こす」の注意）。container の中では `0.0.0.0:8825` で待ち受けますが、外へ出すのは host の `127.0.0.1:8825` だけです。
-- **公開する写しは、作り物のデータから**: 今の代わりの画面は、データを何も出しません。`/api/board` の答えには、読んだ resource-scheduler の様子が出ます。本・README・PR に載せる答えの例と画面の写しは、作り物のデータから作ります。動かしている resource-scheduler に向けた答えと画面は、本物の様子が出るので、公開する所に載せません。
+- **公開する写しは、作り物のデータから**: 画面と `/api/board` の答えには、読んだ resource-scheduler の様子が出ます。本・README・PR に載せる答えの例と画面の写しは、作り物のデータから作ります。動かしている resource-scheduler に向けた答えと画面は、本物の様子が出るので、公開する所に載せません。
 - **resource-scheduler には読むだけ**: 当てるのは読む操作（`GET`）8 つだけで、書く操作は呼びません。
 
 ## 手元で試す
@@ -100,14 +100,15 @@ container start resource-scheduler-view
 手元で試す時は、port `18825` で起こします（`8825` は、動かしているサービスの port）。
 
 ```sh
+ci/build-web.sh   # 画面を WebAssembly にして、サーバーが埋め込む置き場（crates/server/web/）に置く
 RESOURCE_SCHEDULER_VIEW_LISTEN=127.0.0.1:18825 cargo run --bin resource-scheduler-view-server
 ```
 
-ブラウザで `http://127.0.0.1:18825/` を開くと、代わりの画面が出ます。止めるのは Ctrl-C です。
+ブラウザで `http://127.0.0.1:18825/` を開くと、画面が出ます。止めるのは Ctrl-C です。`ci/build-web.sh` を流さずに起こすと、画面の代わりの物が埋め込まれ、ブラウザには「画面を起こせません」の字が出ます。`/healthz` の `web` の欄で、どちらかが分かります（`built` か `placeholder`）。
 
 ```sh
 curl -s http://127.0.0.1:18825/healthz
-# {"now":"…","status":"ok","version":"0.1.0"}
+# {"now":"…","status":"ok","version":"0.1.0","web":"built"}
 ```
 
 起きた時の記録の行には、版と待ち受ける所と聞く先が出ます。
@@ -121,6 +122,13 @@ resource-scheduler-view 0.1.0 listen=127.0.0.1:18825 upstream=http://127.0.0.1:8
 ```sh
 curl -s http://127.0.0.1:18825/api/board
 # {"asOf":…,"state":{"state":"ready","data":{…}},"load":[…],"lines":{…},…}
+```
+
+本物の様子を出さずに画面を見る時は、作り物の上流（`e2e/stub.mjs`。Node が要ります）を起こし、そこに向けます（公開する写しも、ここから撮ります）。
+
+```sh
+STUB_LISTEN=127.0.0.1:18812 node e2e/stub.mjs   # 別の terminal で
+RESOURCE_SCHEDULER_VIEW_LISTEN=127.0.0.1:18825 RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL=http://127.0.0.1:18812 cargo run --bin resource-scheduler-view-server
 ```
 
 image で試す時は、手元で `Containerfile` から作り、release の image の代わりに、その名で起こします（container の名と host の port も、動かしている物と分けます）。

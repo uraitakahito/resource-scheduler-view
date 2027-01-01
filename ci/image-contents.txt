@@ -2,6 +2,7 @@ d ./licenses
 f ./licenses/musl-COPYRIGHT
 f ./licenses/resource-scheduler-view-LICENSE
 f ./licenses/resource-scheduler-view-server.third-party.txt
+f ./licenses/resource-scheduler-view-web.third-party.txt
 f ./licenses/rust-std-COPYRIGHT.html
 f ./licenses/third-party-holders.txt
 f ./resource-scheduler-view-server

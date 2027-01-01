@@ -280,11 +280,11 @@ async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_�
             .get(header::CONTENT_SECURITY_POLICY)
             .map(|v| v.to_str().unwrap());
         if html {
-            // 今の代わりの画面は script を持たないので、script と通信を許す字が無い。
+            // wasm を動かすことだけを許す 'wasm-unsafe-eval' を持ち、'unsafe-eval' と 'unsafe-inline' は無い。
             assert_eq!(
                 csp,
                 Some(
-                    "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
                 ),
                 "{path}"
             );

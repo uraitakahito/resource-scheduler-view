@@ -1,0 +1,61 @@
+# resource-scheduler-view の画面。WebAssembly にして server（crates/server）が配る。
+# 絵（光る四角を足し算で重ねる）は WebGL2 で直に描き（GLSL ES 3.00 の shader。src/gl.rs・src/glow.vert・src/glow.frag）、
+# 字（上の帯・見方の tab・横の一覧）は canvas の横に置く HTML（src/page.rs）。だから字を選べて、ブラウザの検索で引ける。
+# 一覧の中身（src/list.rs）・描く物の一覧（src/paint.rs）・画面の状態（src/state.rs）・字（src/words.rs）は、native でも
+# build・test できる。ブラウザに触る所（src/web.rs・src/page.rs・src/gl.rs）は wasm の時だけ。
+[package]
+name = "resource-scheduler-view-screen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib は wasm（wasm-bindgen に渡す物）、rlib は native の試験。
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# 画面の名と版・/api/board の答えの型（Board）。
+resource-scheduler-view-core = { path = "../core" }
+# /api/board の答えを読む。
+serde_json = "1"
+
+# ブラウザに出す時だけ要る物。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# wasm の入口（JavaScript から呼ぶ `start`）と、ブラウザの fetch の答えを待つ所。
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+# fetch の答えの本文（ArrayBuffer）を bytes に写す・今の時刻と時差（Date）。
+js-sys = "0.3"
+# HTML を組む所（Document・Element・HtmlElement・Node・DomStringMap）・出来事（Event・MouseEvent・EventTarget）・
+# 誤りを console に出す（console）・ブラウザの言葉（Navigator）・URL と履歴（Location・History）・
+# 同じ源の /api/board を読む fetch（Response。待つ上限は AbortSignal・RequestInit）・canvas と WebGL2（HtmlCanvasElement・WebGl2RenderingContext ほか）。
+web-sys = { version = "0.3", features = [
+  "AbortSignal",
+  "Document",
+  "DomStringMap",
+  "Element",
+  "Event",
+  "EventTarget",
+  "History",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "Location",
+  "MouseEvent",
+  "Navigator",
+  "Node",
+  "RequestInit",
+  "Response",
+  "WebGl2RenderingContext",
+  "WebGlBuffer",
+  "WebGlProgram",
+  "WebGlShader",
+  "WebGlUniformLocation",
+  "WebGlVertexArrayObject",
+  "Window",
+  "console",
+] }
+
+[lints.clippy]
+await_holding_lock = "deny"
