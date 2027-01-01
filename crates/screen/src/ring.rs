@@ -16,7 +16,7 @@ use std::f32::consts::TAU;
 
 use resource_scheduler_view_core::board::{Board, Lines};
 
-use crate::paint::{Arc, CALM, Color, HEAVY, HOT, LIGHT, Quad, Shape, mix};
+use crate::paint::{Arc, CALM, Color, HEAVY, HOT, LIGHT, Patch, Quad, Shape, mix};
 
 const MINUTE: i64 = 60_000;
 
@@ -79,6 +79,8 @@ pub struct Label {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     pub quads: Vec<Quad>,
+    /// 角を名指した四辺形（奥行きの道だけが使う）。
+    pub patches: Vec<Patch>,
     pub labels: Vec<Label>,
     /// 弧にした割り当ての数（今・先・過ぎた分のうち、見える所が在る物）。
     pub permits: usize,

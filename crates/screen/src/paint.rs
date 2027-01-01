@@ -2,7 +2,8 @@
 //!
 //! 位置は canvas の CSS の px（左上が原点、下へ y が増える）。頂点の並びは [`FLOATS`]（`glow.vert` の location の順）。
 //!
-//! 見方ごとの絵は、この部品で描く（時計の輪は `ring.rs`、時間の帯は `lanes.rs`）。
+//! 見方ごとの絵は、この部品で描く（時計の輪は `ring.rs`、時間の帯は `lanes.rs`、奥行きの道は `road.rs`）。
+//! 奥行きの道だけは、遠くほど細くなる面を、角 4 つを名指した四辺形（[`Patch`]）で描く。
 /// 頂点 1 つの数の数: 位置 2・四角の中の位置 2・色 4・形と明滅 2・弧 4。
 pub const FLOATS: usize = 14;
 
@@ -60,6 +61,29 @@ pub struct Quad {
     pub arc: Arc,
 }
 
+/// 光る四辺形 1 つ（角 4 つを名指す。奥行きの道の、遠くほど細くなる面）。光り方は [`Quad`] と同じで、
+/// 角ごとに「四角の中の位置」（-1 から 1）を持つ。角の順は、左上・右上・右下・左下。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Patch {
+    pub corners: [[f32; 2]; 4],
+    pub inside: [[f32; 2]; 4],
+    pub color: Color,
+    pub shape: Shape,
+    /// 明滅の速さ（ラジアン毎秒。0 なら明滅しない）。
+    pub pulse: f32,
+}
+
+/// 形の番号（`glow.frag` の枝）。
+fn code(shape: Shape) -> f32 {
+    match shape {
+        Shape::Bar => 0.0,
+        Shape::Orb => 1.0,
+        Shape::Arc => 2.0,
+        Shape::Dashed => 3.0,
+        Shape::Block => 4.0,
+    }
+}
+
 /// 2 つの色の間（`t` は 0 から 1）。
 pub fn mix(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);
@@ -79,18 +103,27 @@ pub fn floats(quads: &[Quad]) -> Vec<f32> {
     ];
     let mut out = Vec::with_capacity(quads.len() * 6 * FLOATS);
     for q in quads {
-        let shape = match q.shape {
-            Shape::Bar => 0.0,
-            Shape::Orb => 1.0,
-            Shape::Arc => 2.0,
-            Shape::Dashed => 3.0,
-            Shape::Block => 4.0,
-        };
+        let shape = code(q.shape);
         for (u, v) in CORNERS {
             out.extend([q.x + u * q.half_w, q.y + v * q.half_h, u, v]);
             out.extend(q.color);
             out.extend([shape, q.pulse]);
             out.extend([q.arc.from, q.arc.sweep, q.arc.inner, q.arc.outer]);
+        }
+    }
+    out
+}
+
+/// 四辺形の並びを、頂点の数の並びにする（四辺形 1 つが三角 2 つ・頂点 6 つ。並びは [`floats`] と同じ）。
+pub fn patch_floats(patches: &[Patch]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(patches.len() * 6 * FLOATS);
+    for p in patches {
+        for corner in [0, 1, 2, 0, 2, 3] {
+            out.extend(p.corners[corner]);
+            out.extend(p.inside[corner]);
+            out.extend(p.color);
+            out.extend([code(p.shape), p.pulse]);
+            out.extend([0.0; 4]);
         }
     }
     out
@@ -124,6 +157,38 @@ mod tests {
         // 3 つ目は右下。
         assert_eq!(&out[2 * FLOATS..2 * FLOATS + 4], [12.0, 23.0, 1.0, 1.0]);
         assert!(floats(&[]).is_empty());
+    }
+
+    #[test]
+    fn 四辺形_1_つも_頂点_6_つで_角の位置をそのまま運ぶ() {
+        let patch = Patch {
+            corners: [[1.0, 2.0], [5.0, 2.0], [7.0, 9.0], [0.0, 9.0]],
+            inside: [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]],
+            color: [0.1, 0.2, 0.3, 0.4],
+            shape: Shape::Block,
+            pulse: 0.0,
+        };
+        let out = patch_floats(&[patch]);
+        assert_eq!(out.len(), 6 * FLOATS);
+        assert_eq!(
+            &out[..FLOATS],
+            [
+                1.0, 2.0, -1.0, -1.0, 0.1, 0.2, 0.3, 0.4, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0
+            ]
+        );
+        // 三角 2 つ: 左上・右上・右下と、左上・右下・左下。
+        let at = |n: usize| [out[n * FLOATS], out[n * FLOATS + 1]];
+        assert_eq!(
+            [at(0), at(1), at(2), at(3), at(4), at(5)],
+            [
+                [1.0, 2.0],
+                [5.0, 2.0],
+                [7.0, 9.0],
+                [1.0, 2.0],
+                [7.0, 9.0],
+                [0.0, 9.0]
+            ]
+        );
     }
 
     #[test]

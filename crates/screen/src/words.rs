@@ -40,6 +40,7 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ("views", "見方", "Views"),
     ("view-ring", "時計の輪", "Clock ring"),
     ("view-lanes", "時間の帯", "Time lanes"),
+    ("view-road", "奥行きの道", "Road ahead"),
     ("as-of", "{ $time } に読んだ", "Read at { $time }"),
     // 読み
     ("board-loading", "今の様子を読んでいます…", "Loading…"),

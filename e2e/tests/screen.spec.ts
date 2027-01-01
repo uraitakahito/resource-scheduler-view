@@ -64,7 +64,7 @@ test('入口は時計の輪で、/api/board を読み、一覧に全ての節を
 test('見方の tab を押すと、読み込み直さずに見方と URL が替わり、戻るで戻る。/lanes を直に開いても同じ', async ({ page }) => {
   const problems = collectProblems(page);
   await openReady(page);
-  await expect(page.locator('#band a[data-view]')).toHaveText(['時計の輪', '時間の帯']);
+  await expect(page.locator('#band a[data-view]')).toHaveText(['時計の輪', '時間の帯', '奥行きの道']);
   await expect(page.locator('#band a[data-view="ring"]')).toHaveAttribute('aria-current', 'page');
   // 読み込み直したら消える印を置く。
   await page.evaluate(() => { (window as unknown as { kept: boolean }).kept = true; });
@@ -100,6 +100,51 @@ test('見方の tab を押すと、読み込み直さずに見方と URL が替�
   expect(problems).toEqual([]);
 });
 
+test('奥行きの道: 割り当て・頼み・回を描き、絵を掴んで動かすと目の向きが替わり、2 度続けて押すと戻る', async ({ page }) => {
+  const problems = collectProblems(page);
+  await openReady(page, '/road');
+  await expect(body(page)).toHaveAttribute('data-view', 'road');
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  await expect(page.locator('#band a[data-view="road"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#list section')).toHaveCount(8);
+  // 列 2 本（線の値の lightMax）・割り当て 4 つ（今の 2 つ・先の 2 つ。過ぎた 1 つは門の手前の 6 分より前なので描かない）・
+  // 頼みの点線 2 つ・回の粒 3 つ。ほかの見方の物の数は空。
+  await expect(body(page)).toHaveAttribute('data-road-tracks', '2');
+  await expect(body(page)).toHaveAttribute('data-road-permits', '4');
+  await expect(body(page)).toHaveAttribute('data-road-asks', '2');
+  await expect(body(page)).toHaveAttribute('data-road-runs', '3');
+  await expect(body(page)).toHaveAttribute('data-ring-permits', '');
+  await expect(body(page)).toHaveAttribute('data-lanes-permits', '');
+  // 絵に重ねる字: 手前の箱 3 つの Key（いちばん奥の割り当ては、字を出さない）・頼みの Key・時刻の目盛り・load。
+  await expect(page.locator('#labels .tag-key')).toHaveText(['member-a', 'member-b', 'member-c']);
+  await expect(page.locator('#labels .tag-ask')).toHaveText(['member-g', 'member-h']);
+  await expect(page.locator('#labels .tag-tick').first()).toHaveText(/^\d\d:\d\d$/);
+  await expect(page.locator('#labels .tag-load')).toHaveText(/^\d+\.\d$/);
+  // 絵を右へ掴んで動かすと、目は左を向く（度は負）。Key の字も右へ動く。
+  await expect(body(page)).toHaveAttribute('data-road-yaw', '0');
+  const canvas = page.locator('canvas#screen');
+  const box = (await canvas.boundingBox())!;
+  const key = page.locator('#labels .tag-key').first();
+  const before = (await key.boundingBox())!.x;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 80, from.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(body(page)).toHaveAttribute('data-road-yaw', /^-\d+$/);
+  expect((await key.boundingBox())!.x).toBeGreaterThan(before);
+  // 離した後は、動かしても替わらない。
+  const turned = await body(page).getAttribute('data-road-yaw');
+  await page.mouse.move(from.x - 200, from.y);
+  await expect(body(page)).toHaveAttribute('data-road-yaw', turned!);
+  await canvas.dblclick();
+  await expect(body(page)).toHaveAttribute('data-road-yaw', '0');
+  // ほかの見方では、掴んでも何も替わらない。
+  await page.locator('#band a[data-view="ring"]').click();
+  await expect(body(page)).toHaveAttribute('data-road-yaw', '');
+  expect(problems).toEqual([]);
+});
+
 test('字は HTML なので選べる（一覧の行を選んで、選んだ字を読める）', async ({ page }) => {
   const problems = collectProblems(page);
   await openReady(page);
@@ -120,7 +165,7 @@ test.describe('英語のブラウザ', () => {
     await expect(body(page)).toHaveAttribute('data-lang', 'en');
     await expect(body(page)).toHaveAttribute('data-board', 'ready');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.locator('#band a[data-view]')).toHaveText(['Clock ring', 'Time lanes']);
+    await expect(page.locator('#band a[data-view]')).toHaveText(['Clock ring', 'Time lanes', 'Road ahead']);
     await expect(page.locator(`${group('permits')} h2`)).toHaveText('Current permits2');
     await expect(page.locator(`${group('notices')} .row .body`)).toHaveText('A request expired');
     expect(problems).toEqual([]);

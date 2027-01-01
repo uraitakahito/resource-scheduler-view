@@ -62,7 +62,7 @@ pub(crate) const ASSETS: [Asset; 6] = [
 ];
 
 /// 入口の HTML（[`ASSETS`] の初め）を、`/` のほかにも配る見方の path。
-pub(crate) const VIEWS: [&str; 1] = ["/lanes"];
+pub(crate) const VIEWS: [&str; 2] = ["/lanes", "/road"];
 
 /// 配る file ごとの `ETag`（[`ASSETS`] と同じ並び。初めて要る時に 1 度だけ量る）。
 static ETAGS: LazyLock<[HeaderValue; 6]> = LazyLock::new(|| {
