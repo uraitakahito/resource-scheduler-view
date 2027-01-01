@@ -10,14 +10,14 @@
 //! - **load**: 読んだ点の並びと、線の値（`lightLoad`・`lightStopLoad`・`loadLimit`）の横線。
 //!
 //! 字（時刻の目盛り・Key・線の値）は、位置だけをここで決め、HTML で重ねる（[`Label`]）。
-use resource_scheduler_view_core::board::Lines;
+use resource_scheduler_view_core::board::{Lines, PAST_WINDOW_MILLIS};
 
 use crate::paint::{Arc, CALM, Color, HEAVY, HOT, LIGHT, Quad, Shape};
 use crate::ring::{Input, Label, Scene, WARM, assign, period, tint};
 
 const MINUTE: i64 = 60_000;
 
-/// 今の後ろと先に見せる長さ（割り当ての長さの上限を 1 として）。
+/// 今の後ろと先に見せる長さ（割り当ての長さの上限を 1 として）。後ろは、過ぎた分を持つ長さ（[`PAST_WINDOW_MILLIS`]）まで。
 const BEHIND: f64 = 0.5;
 const AHEAD: f64 = 1.5;
 
@@ -48,7 +48,7 @@ const WHITE: Color = [0.85, 0.92, 1.0, 1.0];
 pub fn window(now: i64, lines: Option<&Lines>) -> (i64, i64) {
     let period = period(lines) as f64;
     (
-        now - (period * BEHIND) as i64,
+        now - ((period * BEHIND) as i64).min(PAST_WINDOW_MILLIS),
         now + (period * AHEAD) as i64,
     )
 }
@@ -255,18 +255,27 @@ pub fn lanes(input: &Input) -> Scene {
     }
 
     // 回: 流れている回と、終わった回。始まりの順に、空いている段へ。
-    let mut runs: Vec<_> = board.runs.ready().into_iter().flatten().collect();
+    // 流れているかは、流れている回の節に在るかで決める。過ぎた分にだけ在る、終わりの無い回（終わりの知らせが無い物）は、
+    // 薄い帯だけにする。流れている回の節が読めない時は、その回も描かない。
+    let current = board.runs.ready();
+    let mut runs: Vec<_> = current
+        .into_iter()
+        .flatten()
+        .map(|run| (run, run.ended.is_none()))
+        .collect();
     let ended: Vec<_> = board
         .past
         .ready()
         .into_iter()
         .flat_map(|past| &past.runs)
-        .filter(|run| !runs.iter().any(|r| r.id == run.id))
+        .filter(|run| !runs.iter().any(|(r, _)| r.id == run.id))
+        .filter(|run| run.ended.is_some() || current.is_some())
+        .map(|run| (run, false))
         .collect();
     runs.extend(ended);
-    runs.sort_by_key(|run| run.at);
+    runs.sort_by_key(|(run, _)| run.at);
     let mut busy_until = [i64::MIN; RUN_ROWS];
-    for run in runs {
+    for (run, running) in runs {
         let end = run.ended.unwrap_or(now).max(run.at);
         let (from, until) = (run.at.max(window.0), end.min(window.1));
         if until < from || end < window.0 {
@@ -284,7 +293,6 @@ pub fn lanes(input: &Input) -> Scene {
             (true, false) => HEAVY,
             (false, _) => CALM,
         };
-        let running = run.ended.is_none();
         scene.quads.push(bar(
             from,
             until,
@@ -471,6 +479,31 @@ mod tests {
         assert!(!scene.animated);
         assert!(scene.quads.iter().all(|q| q.shape == Shape::Bar));
         assert!(scene.labels.iter().all(|l| l.kind == "tick"));
+    }
+
+    #[test]
+    fn 過ぎた分にだけ在る_終わりの無い回は_流れている回にしない() {
+        let mut board = board();
+        let lost = match (&board.runs, &mut board.past) {
+            (Section::Ready(runs), Section::Ready(past)) => {
+                let mut run = runs[0].clone();
+                run.id = "run-lost".into();
+                past.runs.push(run.clone());
+                run
+            }
+            _ => unreachable!(),
+        };
+        assert!(lost.ended.is_none());
+        // 流れている回 1 つに粒 1 つ。過ぎた分の回は、帯だけ。
+        let scene = lanes(&input(&board));
+        assert_eq!(scene.runs, 2);
+        let orbs = |scene: &Scene| scene.quads.iter().filter(|q| q.shape == Shape::Orb).count();
+        assert_eq!(orbs(&scene), 1 + board.load.len());
+        // 流れている回の節が読めない時は、過ぎた分の終わりの無い回も描かない。
+        board.runs = Section::Failed(Text::new("upstream-slow"));
+        let scene = lanes(&input(&board));
+        assert_eq!((scene.runs, scene.animated), (0, false));
+        assert_eq!(orbs(&scene), board.load.len());
     }
 
     #[test]

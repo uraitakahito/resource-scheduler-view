@@ -15,8 +15,8 @@ pub const API: &str = "/api/board";
 /// load を覚えておく長さ（ミリ秒）。直近 60 分。
 pub const LOAD_WINDOW_MILLIS: i64 = 60 * 60 * 1000;
 
-/// 過ぎた分（終わった回・空けた割り当て）を読む窓の長さ（ミリ秒）。直近 20 分。
-pub const PAST_WINDOW_MILLIS: i64 = 20 * 60 * 1000;
+/// 過ぎた分（終わった回・空けた割り当て）を読む窓の長さ（ミリ秒）。直近 30 分（時間の帯が今の後ろに見せる長さ）。
+pub const PAST_WINDOW_MILLIS: i64 = 30 * 60 * 1000;
 
 /// 過ぎた分の回を探すために、窓より前へさかのぼって読む長さ（ミリ秒）。2 時間。
 ///
@@ -47,7 +47,7 @@ pub struct Board {
     pub notices: Section<Vec<Notice>>,
     /// 自動の割り当ての入り切りと、その範囲。
     pub auto: Section<Auto>,
-    /// 過ぎた分（直近 20 分の、空けた割り当てと終わった回）。
+    /// 過ぎた分（直近 30 分の、空けた割り当てと終わった回）。
     pub past: Section<Past>,
 }
 
