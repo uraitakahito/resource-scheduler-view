@@ -184,7 +184,7 @@ test('WebGL2 を使えないブラウザでも起き、絵の代わりに訳を�
   await expect(page.locator('#no-canvas')).toHaveText(/このブラウザでは絵を描けません/);
   await expect(page.locator('canvas#screen')).toBeHidden();
   await expect(page.locator('#list section')).toHaveCount(8);
-  await expect(page.locator('#band a[data-view]')).toHaveCount(2);
+  await expect(page.locator('#band a[data-view]')).toHaveCount(3);
   expect(problems).toEqual([]);
 });
 
