@@ -6,7 +6,7 @@
 use aws_smithy_types::DateTime;
 use resource_scheduler_client::types;
 use resource_scheduler_view_core::board::{
-    Ask, Auto, Lines, NamedCores, Notice, Past, Permit, Run, Source, State,
+    Ask, Auto, Lines, NamedCores, Notice, PAST_LOOKBACK_MILLIS, Past, Permit, Run, Source, State,
 };
 use resource_scheduler_view_core::text::Text;
 
@@ -145,15 +145,18 @@ impl Upstream {
         .ok_or_else(|| self.unreadable("GetScope"))
     }
 
-    /// 過ぎた分（`ListHistory`）。窓は `from` から `until`（UNIX のミリ秒。24 時間まで）。
+    /// 過ぎた分（`ListHistory`）。窓は `from` から `until`（UNIX のミリ秒）。
+    ///
+    /// resource-scheduler は、始まりが読む窓の中の回だけを返すので、[`PAST_LOOKBACK_MILLIS`] だけ前から読み、
+    /// 窓に掛かる物に絞る（[`Past::trim`]）。
     pub async fn past(&self, from: i64, until: i64) -> Result<Past, Text> {
         let out = call!(
             self,
             list_history,
-            from(DateTime::from_millis(from)),
+            from(DateTime::from_millis(from - PAST_LOOKBACK_MILLIS)),
             until(DateTime::from_millis(until))
         )?;
-        (|| {
+        let mut past = (|| {
             Some(Past {
                 from,
                 until,
@@ -169,7 +172,9 @@ impl Upstream {
                     .collect::<Option<_>>()?,
             })
         })()
-        .ok_or_else(|| self.unreadable("ListHistory"))
+        .ok_or_else(|| self.unreadable("ListHistory"))?;
+        past.trim();
+        Ok(past)
     }
 }
 

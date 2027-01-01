@@ -104,18 +104,32 @@ pub fn scope() -> Value {
     }})
 }
 
+/// 今から `minutes` 分前の時刻の字（過ぎた分は、今の時計から見た窓で絞られるので、今から決める）。
+pub fn ago(minutes: i64) -> String {
+    (time::OffsetDateTime::now_utc() - time::Duration::minutes(minutes))
+        .replace_millisecond(0)
+        .unwrap()
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap()
+}
+
+/// 過ぎた分の回 1 つ（`started` 分前に始まり、`ended` 分前に終わった）。
+pub fn past_run(id: &str, started: i64, ended: i64) -> Value {
+    json!({
+        "id": id, "key": "member-b", "project": "example", "kind": "vitest", "mode": "short",
+        "at": ago(started), "worktree": "/work/example", "dir": ".", "shape": "vitest run", "command": "vitest run",
+        "ended": ago(ended), "endedHow": "end", "seconds": 20.5, "status": 0,
+    })
+}
+
 pub fn history() -> Value {
     json!({
-        "now": at("10:00:00"),
+        "now": ago(0),
         "permits": [{
-            "key": "member-b", "project": "example", "what": "済んだ試験", "from": at("09:40:00"), "until": at("09:55:00"),
-            "removed": at("09:50:00"), "removedHow": "return",
+            "key": "member-b", "project": "example", "what": "済んだ試験", "from": ago(18), "until": ago(3),
+            "removed": ago(8), "removedHow": "return",
         }],
-        "runs": [{
-            "id": "run-0000-past", "key": "member-b", "project": "example", "kind": "vitest", "mode": "short",
-            "at": at("09:45:00"), "worktree": "/work/example", "dir": ".", "shape": "vitest run", "command": "vitest run",
-            "ended": at("09:45:20"), "endedHow": "end", "seconds": 20.5, "status": 0,
-        }],
+        "runs": [past_run("run-0000-past", 15, 14)],
     })
 }
 

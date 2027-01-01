@@ -18,6 +18,13 @@ pub const LOAD_WINDOW_MILLIS: i64 = 60 * 60 * 1000;
 /// 過ぎた分（終わった回・空けた割り当て）を読む窓の長さ（ミリ秒）。直近 20 分。
 pub const PAST_WINDOW_MILLIS: i64 = 20 * 60 * 1000;
 
+/// 過ぎた分の回を探すために、窓より前へさかのぼって読む長さ（ミリ秒）。2 時間。
+///
+/// resource-scheduler は、始まりが読む窓の中の回だけを返す。窓より前に始まって窓の中で終わった回を落とさないように、
+/// 前へ広げて読み、[`Past::trim`] で窓に掛かる物に絞る。2 時間は、回の長さの上限（1 回 60 分）と、終わりの知らせの無い回を
+/// 流れていると読む長さ（線の値の既定は 90 分）を覆う。
+pub const PAST_LOOKBACK_MILLIS: i64 = 2 * 60 * 60 * 1000;
+
 /// `GET /api/board` の答え。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -328,8 +335,24 @@ pub struct Past {
     pub until: i64,
     /// 窓に掛かる割り当て（空けた物・消した物を含む）。
     pub permits: Vec<Permit>,
-    /// 窓に掛かる回（終わった物を含む）。
+    /// 窓に掛かる回（終わった物を含む。窓より前に始まり、窓の中で終わった回も入る）。
     pub runs: Vec<Run>,
+}
+
+impl Past {
+    /// 窓（`from` から `until`）に掛かる物だけを残す。
+    ///
+    /// - 割り当て: 始まりが `until` より前で、空いた時刻（いつまでと、消した時刻の早い方）が `from` 以後の物。
+    /// - 回: 始まりが `until` より前で、終わりが `from` 以後か、終わりの無い物（まだ流れているか、終わりの知らせが無い）。
+    pub fn trim(&mut self) {
+        let (from, until) = (self.from, self.until);
+        self.permits.retain(|p| {
+            let freed = p.removed.map_or(p.until, |removed| removed.min(p.until));
+            p.from < until && freed >= from
+        });
+        self.runs
+            .retain(|r| r.at < until && r.ended.is_none_or(|ended| ended >= from));
+    }
 }
 
 /// load の点の並び（古い順）に、点を 1 つ足し、`now` から [`LOAD_WINDOW_MILLIS`] より古い点を捨てる。
@@ -374,6 +397,84 @@ mod tests {
         let mut load = vec![point(10, 1.0), point(20, 2.0), point(30, 3.0)];
         remember(&mut load, point(20, 9.0), 20);
         assert_eq!(load, [point(10, 1.0), point(20, 9.0)]);
+    }
+
+    fn permit(from: i64, until: i64, removed: Option<i64>) -> Permit {
+        Permit {
+            id: None,
+            key: "member-a".into(),
+            project: "example".into(),
+            what: String::new(),
+            from,
+            until,
+            light: false,
+            raw: false,
+            holds_pushes: false,
+            kinds: vec![],
+            runs: None,
+            per30: None,
+            held_until: None,
+            removed,
+            removed_how: None,
+        }
+    }
+
+    fn run(id: &str, at: i64, ended: Option<i64>) -> Run {
+        Run {
+            id: id.into(),
+            key: "member-a".into(),
+            project: "example".into(),
+            role: None,
+            kind: "cargo".into(),
+            mode: "short".into(),
+            at,
+            permit: None,
+            permit_from: None,
+            light: false,
+            shape: String::new(),
+            load1: 0.0,
+            idle: false,
+            stuck: false,
+            beat: None,
+            unknown: None,
+            ended,
+            ended_how: None,
+            seconds: None,
+            status: None,
+            stopped: None,
+        }
+    }
+
+    #[test]
+    fn 過ぎた分は_窓に掛かる物だけを残す() {
+        let mut past = Past {
+            from: 1000,
+            until: 2000,
+            permits: vec![
+                // 窓より前に空いた。
+                permit(0, 999, None),
+                // いつまでは窓の中だが、窓より前に消した。
+                permit(0, 1500, Some(900)),
+                // 窓の始まりちょうどに空いた。
+                permit(0, 1000, None),
+                // 窓の中で消した。
+                permit(500, 3000, Some(1200)),
+                // 窓より後に始まる。
+                permit(2000, 3000, None),
+            ],
+            runs: vec![
+                run("ended-before", 100, Some(999)),
+                run("ended-inside", 100, Some(1000)),
+                run("no-end", 100, None),
+                run("inside", 1500, Some(1600)),
+                run("after", 2000, None),
+            ],
+        };
+        past.trim();
+        let spans: Vec<_> = past.permits.iter().map(|p| (p.from, p.until)).collect();
+        assert_eq!(spans, [(0, 1000), (500, 3000)]);
+        let ids: Vec<_> = past.runs.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["ended-inside", "no-end", "inside"]);
     }
 
     #[test]

@@ -8,10 +8,12 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
-use common::resource_scheduler::{Answers, PATHS, Reply, at, count, millis, permit, state};
+use common::resource_scheduler::{
+    Answers, PATHS, Reply, ago, at, count, millis, past_run, permit, state,
+};
 use common::{Fake, NOWHERE, app_keeping, app_on, get, read, send};
 use resource_scheduler_view::board::Keep;
-use resource_scheduler_view_core::board::{Board, PAST_WINDOW_MILLIS};
+use resource_scheduler_view_core::board::{Board, PAST_LOOKBACK_MILLIS, PAST_WINDOW_MILLIS};
 use resource_scheduler_view_core::section::Section;
 use resource_scheduler_view_core::text::Text;
 use serde_json::json;
@@ -130,10 +132,19 @@ async fn 全ての節を読み_画面の形で返す() {
     assert_eq!(past.until - past.from, PAST_WINDOW_MILLIS);
     assert!((board.as_of - past.until).abs() < 2000);
     assert_eq!(past.permits[0].id, None);
-    assert_eq!(past.permits[0].removed, Some(millis("09:50:00")));
+    assert!(
+        past.permits[0]
+            .removed
+            .is_some_and(|at| at > past.from && at < past.until)
+    );
     assert_eq!(past.permits[0].removed_how.as_deref(), Some("return"));
     assert!(!past.permits[0].light);
-    assert_eq!(past.runs[0].ended, Some(millis("09:45:20")));
+    assert_eq!(past.runs[0].id, "run-0000-past");
+    assert!(
+        past.runs[0]
+            .ended
+            .is_some_and(|at| at > past.from && at < past.until)
+    );
     assert_eq!(past.runs[0].seconds, Some(20.5));
     assert_eq!(past.runs[0].status, Some(0));
 
@@ -170,13 +181,55 @@ async fn 聞く先の_host_が違っても_host_は_127_0_0_1_で送り_ブラ�
             assert_eq!(s.header(name), None, "{name} {}", s.uri);
         }
     }
-    // 過ぎた分の窓は、今から 20 分前まで（RFC 3339 の時刻を引数で渡す）。
+    // 過ぎた分は、RFC 3339 の時刻を引数で渡して読む。
     let history = seen
         .iter()
         .find(|s| s.uri.starts_with("/records/history"))
         .unwrap();
     let names: Vec<String> = history.query().into_iter().map(|(n, _)| n).collect();
     assert_eq!(names, ["from", "until"]);
+}
+
+#[tokio::test]
+async fn 過ぎた分は_窓より前に始まった回も読み_窓に掛かる物だけを返す() {
+    let answers = Answers::full();
+    answers.set(
+        "/records/history",
+        Reply::Json(json!({
+            "now": ago(0), "permits": [],
+            "runs": [
+                // 窓（直近 20 分）より前に始まり、窓の中で終わった。
+                past_run("run-long-ended-inside", 45, 5),
+                // 窓より前に終わった。
+                past_run("run-ended-before", 60, 30),
+                past_run("run-inside", 10, 9),
+            ],
+        })),
+    );
+    let fake = Fake::start(answers.routes()).await;
+    let app = app_keeping(&fake.url(), quiet());
+    let board: Board = read(&app, API).await;
+    let past = board.past.ready().unwrap();
+    let ids: Vec<_> = past.runs.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["run-long-ended-inside", "run-inside"]);
+    // 読む窓は、画面に出す窓（20 分）より 2 時間前から（resource-scheduler は、始まりが窓の中の回だけを返す）。
+    let seen = fake.seen();
+    let history = seen
+        .iter()
+        .find(|s| s.uri.starts_with("/records/history"))
+        .unwrap();
+    let time = |name: &str| {
+        let (_, value) = history
+            .query()
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .unwrap();
+        let value = value.replace("%3A", ":");
+        time::OffsetDateTime::parse(&value, &time::format_description::well_known::Rfc3339)
+            .unwrap_or_else(|e| panic!("{e}: {value}"))
+    };
+    let asked = (time("until") - time("from")).whole_milliseconds();
+    assert_eq!(asked, i128::from(PAST_WINDOW_MILLIS + PAST_LOOKBACK_MILLIS));
 }
 
 #[tokio::test]

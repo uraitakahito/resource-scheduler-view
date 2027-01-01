@@ -48,8 +48,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 flate2 = "1"
 # /api/… の答え（芯の型）を、試験が読む。
 serde = "1"
-# /healthz の now が RFC 3339 の時刻かを、試験が読む。
-time = { version = "0.3", features = ["parsing"] }
+# /healthz の now が RFC 3339 の時刻かを、試験が読む。偽の呼ぶ先の、今から決める時刻を書く。
+time = { version = "0.3", features = ["formatting", "parsing"] }
 tower = { version = "0.5", features = ["util"] }
 
 [lints.clippy]
