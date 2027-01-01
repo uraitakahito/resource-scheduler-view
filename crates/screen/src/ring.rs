@@ -223,7 +223,8 @@ pub fn ring(input: &Input) -> Scene {
             faded(WHITE, if quarter { 0.75 } else { 0.35 }),
             Shape::Arc,
         ));
-        if quarter {
+        // 字は、1 周が 60 分の時だけ（ほかの長さでは、位置が時計の分と揃わない）。
+        if quarter && period == 60 * MINUTE {
             let minutes = period / MINUTE * n / 12;
             let (x, y) = point(TICK_LABEL, tick.from);
             scene.labels.push(Label {
@@ -273,6 +274,8 @@ pub fn ring(input: &Input) -> Scene {
         tracks,
     );
     // 回の粒が走る所: 割り当ての番号 → （見える始まり・半径）。
+    // 輪の間のすき間。輪が多くて細い時は、弧が消えないように狭める。
+    let gap = GAP.min(band * 0.15);
     let mut lanes: Vec<(i64, i64, f32)> = Vec::new();
     for (s, track) in spans.iter().zip(&rings) {
         let (from, until) = (s.from.max(window.0), s.until.min(window.1));
@@ -283,9 +286,9 @@ pub fn ring(input: &Input) -> Scene {
         let (inner, outer, color) = match track {
             Some(track) => {
                 let outer = OUTER - band * *track as f32;
-                (outer - band + GAP, outer - GAP, LIGHT)
+                (outer - band + gap, outer - gap, LIGHT)
             }
-            None => (INNER + GAP, OUTER - GAP, HEAVY),
+            None => (INNER + gap, OUTER - gap, HEAVY),
         };
         // 過ぎた分は薄く、これからの分は明るく。
         if from < now {
@@ -390,7 +393,9 @@ pub fn ring(input: &Input) -> Scene {
 
     // 中心の光（1 分の load）。
     let read = board.state.ready().and_then(|state| state.load1);
-    if let Some(load) = input.load.or(read) {
+    // 読めた時だけ描く。`input.load` は、読んだ値へ寄せている途中の値（在れば、光はそちらで描く）。
+    if let Some(read) = read {
+        let load = input.load.unwrap_or(read);
         let pressure = lines.map_or(0.0, |l| {
             (load / f64::from(l.load_limit.max(1))).clamp(0.0, 1.0) as f32
         });
@@ -409,7 +414,7 @@ pub fn ring(input: &Input) -> Scene {
         scene.labels.push(Label {
             x: cx,
             y: cy,
-            text: format!("{:.1}", read.unwrap_or(load)),
+            text: format!("{read:.1}"),
             kind: "load",
         });
     }
@@ -541,7 +546,11 @@ mod tests {
         board.asks = Section::Failed(why());
         board.runs = Section::Failed(why());
         board.state = Section::Failed(why());
-        let scene = ring(&input(&board));
+        // 前に読めた load（寄せている途中の値）が残っていても、読めない時は描かない。
+        let scene = ring(&Input {
+            load: Some(12.0),
+            ..input(&board)
+        });
         assert_eq!(
             (scene.tracks, scene.permits, scene.asks, scene.runs),
             (1, 0, 0, 0)

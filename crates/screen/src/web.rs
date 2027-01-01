@@ -8,7 +8,7 @@
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-board`・`data-permits`・
 //!   `data-upcoming`・`data-runs`・`data-asks`・`data-notices`・`data-load`・`data-quads`・`data-ring-*`。ブラウザの試験が読む）。
-//! - 時計の輪に動く物（脈・粒）が在る間は、こまごとに描き直す（`prefers-reduced-motion` なら動かさない）。
+//! - 時計の輪に動く物（脈・粒）が在る間は、毎秒 20 こままで描き直す（`prefers-reduced-motion` なら動かさない）。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
@@ -35,8 +35,10 @@ struct Shell {
     painter: Option<Painter>,
     /// 描いた絵（四角の数と、時計の輪の物の数を `data-` の欄に書く）。
     scene: Scene,
-    /// 中心の光に出している load（読んだ値へ、こまごとに寄せる）。
+    /// 中心の光に出している load（読んだ値へ、動きのこまごとに寄せる）。
     load: Option<f64>,
+    /// 動きのこまを前に描いた時刻（UNIX のミリ秒）。
+    drawn: f64,
     /// 動きを抑える（`prefers-reduced-motion`）。
     still: bool,
 }
@@ -45,6 +47,9 @@ type Shared = Rc<RefCell<Shell>>;
 
 /// こまごとに呼ぶ聞き手。
 type Tick = Closure<dyn FnMut()>;
+
+/// 動きのこまの間（ミリ秒）。
+const FRAME_MS: f64 = 50.0;
 
 /// 画面を起こす。
 #[wasm_bindgen]
@@ -70,6 +75,7 @@ pub fn start() -> Result<(), JsValue> {
         painter,
         scene: Scene::default(),
         load: None,
+        drawn: 0.0,
         still: window
             .match_media("(prefers-reduced-motion: reduce)")
             .ok()
@@ -296,6 +302,12 @@ fn frame(shell: &mut Shell) {
     if shell.still || !shell.scene.animated || shell.screen.view != View::Ring {
         return;
     }
+    // 脈と粒はゆっくり動くので、描くのは毎秒 20 こままで（開いたままの画面が GPU と CPU を使い続けない）。
+    let now = js_sys::Date::now();
+    if now - shell.drawn < FRAME_MS {
+        return;
+    }
+    shell.drawn = now;
     let Some(size) = shell.painter.as_ref().map(Painter::css_size) else {
         return;
     };
@@ -306,10 +318,9 @@ fn frame(shell: &mut Shell) {
         .and_then(|board| board.state.ready())
         .and_then(|state| state.load1);
     shell.load = match (shell.load, read) {
-        (Some(shown), Some(read)) => Some(shown + (read - shown) * 0.05),
+        (Some(shown), Some(read)) => Some(shown + (read - shown) * 0.15),
         (_, read) => read,
     };
-    let now = js_sys::Date::now();
     let scene = picture(shell, size, now);
     if let Some(painter) = &mut shell.painter {
         painter.update(&floats(&scene.quads));

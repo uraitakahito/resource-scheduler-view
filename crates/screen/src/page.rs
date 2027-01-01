@@ -1,6 +1,6 @@
 //! canvas の横に置く HTML（wasm の時だけ）: 上の帯（名と版・見方の tab・読んだ時刻）・読みの字・横の一覧。
 //! 字は全て HTML の字（`textContent`。HTML として読ませない）なので、選べて、ブラウザの検索で引ける。
-//! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の属性は書かない）。
+//! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の字は書かない。絵に重ねる字の位置だけ、CSSOM で `left`・`top` を置く）。
 //! 押した時の動き（tab の `data-view`）は `web.rs` が、`document` で 1 度だけ聞く。
 use resource_scheduler_view_core::{NAME, VERSION};
 use wasm_bindgen::JsCast;

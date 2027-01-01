@@ -94,7 +94,7 @@ pnpm test
 ```
 
 - 初めに、起こした server が画面を埋め込んだ物か（`/healthz` の `web` が `built`）を見る（`tests/ready.setup.ts`）。違えば、ほかの試験は流れない。
-- 作り物の上流は、起きた時刻から割り当ての時刻を決める（今の割り当て 2 つのうち早い方は、起きてから 10 分で終わる）。試験は数を決め打ちで見るので、server の build が長くなりそうな時は、先に `cargo build --locked --bin resource-scheduler-view-server` で作り、`RESOURCE_SCHEDULER_VIEW_E2E_SERVER` で渡す（CI はそうしている）。
+- 作り物の上流は、起きた時刻から割り当ての時刻を決める（過ぎた割り当てが時計の輪の針の後ろ 15 分から出るのは、起きてから 6 分の後。今の割り当て 2 つのうち早い方は、10 分で終わる）。試験は数を決め打ちで見るので、server の build が長くなりそうな時は、先に `cargo build --locked --bin resource-scheduler-view-server` で作り、`RESOURCE_SCHEDULER_VIEW_E2E_SERVER` で渡す（CI はそうしている）。
 - Node の版は `e2e/.node-version`、依存は `e2e/pnpm-lock.yaml` のとおりで、公開から 2 日たっていない版は入れない（`e2e/pnpm-workspace.yaml`）。
 - 画面の今の状態は、`document.body` の `data-` の欄で読む（起きたら `data-state` が `ready`）。console の誤り・script の例外・CSP の違反は、`tests/helpers.ts` の `collectProblems` で集める。
 - 公開の文書・README・PR に載せる写しは、作り物の上流に向けた画面から撮る。
