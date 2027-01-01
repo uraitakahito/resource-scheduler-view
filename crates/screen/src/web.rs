@@ -18,7 +18,7 @@ use resource_scheduler_view_core::board::API;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Element, HtmlCanvasElement, MouseEvent};
+use web_sys::{Element, Event, HtmlCanvasElement, MouseEvent};
 
 use crate::gl::Painter;
 use crate::page::Page;
@@ -57,7 +57,7 @@ pub fn start() -> Result<(), JsValue> {
         .ok_or("#screen が無い")?
         .dyn_into()?;
     // WebGL2 を使えなくても、画面は起こす（絵の代わりに訳を出し、字の一覧は出す）。
-    let painter = Painter::new(canvas)
+    let painter = Painter::new(canvas.clone())
         .inspect_err(|error| {
             web_sys::console::warn_2(&JsValue::from_str("絵を描けない"), error);
         })
@@ -116,6 +116,24 @@ pub fn start() -> Result<(), JsValue> {
     });
     doc.add_event_listener_with_callback("click", click.as_ref().unchecked_ref())?;
     click.forget();
+
+    // ブラウザが WebGL の context を取り上げた時（GPU の process の落ちなど）。
+    // 既定の扱いを止めておくと、戻った時に知らせが来る。戻ったら、page を読み込み直して
+    // 描く物（program・buffer）を作り直す（持っている状態は /api/board から 1 度で戻る）。
+    let lost = Closure::<dyn FnMut(Event)>::new(|event: Event| event.prevent_default());
+    canvas.add_event_listener_with_callback("webglcontextlost", lost.as_ref().unchecked_ref())?;
+    lost.forget();
+    let restored = Closure::<dyn FnMut()>::new({
+        let window = window.clone();
+        move || {
+            let _ = window.location().reload();
+        }
+    });
+    canvas.add_event_listener_with_callback(
+        "webglcontextrestored",
+        restored.as_ref().unchecked_ref(),
+    )?;
+    restored.forget();
 
     // 動く物（脈・粒）が在る間は、こまごとに描き直す。
     let again: Rc<RefCell<Option<Tick>>> = Rc::new(RefCell::new(None));

@@ -146,3 +146,26 @@ test('画面のサーバーが答えなくなると、前に読めた物を残�
   await expect(body(page)).toHaveAttribute('data-board', 'ready');
   await expect(page.locator('#note')).toBeHidden();
 });
+
+test('WebGL の context を取り上げられても、戻れば page を読み込み直して絵を描き直す', async ({ page }) => {
+  await openReady(page);
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  // 読み込み直したかを見る印（読み込み直すと消える）。
+  await page.evaluate(() => {
+    (window as unknown as { mark?: boolean }).mark = true;
+  });
+  const lose = async (method: 'loseContext' | 'restoreContext') =>
+    page.evaluate((name) => {
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas#screen');
+      canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.[name]();
+    }, method);
+  await lose('loseContext');
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector<HTMLCanvasElement>('canvas#screen')?.getContext('webgl2')?.isContextLost()))
+    .toBe(true);
+  await lose('restoreContext');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { mark?: boolean }).mark ?? false)).toBe(false);
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  await expect(body(page)).toHaveAttribute('data-ring-permits', '4');
+});
