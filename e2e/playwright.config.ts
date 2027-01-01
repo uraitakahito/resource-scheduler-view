@@ -23,6 +23,8 @@ export default defineConfig({
   retries: 0,
   forbidOnly: !!process.env.CI,
   outputDir: 'test-results',
+  // 試験 1 つの上限。CI の runner は GPU が無く、時計の輪の絵を CPU で描くので、入口の試験は 30 秒ほど掛かる（既定の 30 秒では際で落ちる）。
+  timeout: 90_000,
   // 画面の印（data- の欄）を待つ長さ。CI の runner で wasm を読んで起きるまでの余裕を取る。
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
