@@ -126,7 +126,7 @@ test "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0 || ng "SIGTERM で
 docker start "$name"
 up | tee "$tmp/healthz.json"
 jq -e '.status == "ok" and .web == "built"' "$tmp/healthz.json" >/dev/null
-# 起きた時の行に、版・待ち受ける所・聞く先・手の卓の入り切り（既定は切）が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
+# 起きた時の行に、バージョン・待ち受ける所・聞く先・手の卓の入り切り（既定は切）が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
 logs=$(mktemp)
 docker logs "$name" >"$logs" 2>&1
 grep -q "resource-scheduler-view .* listen=0.0.0.0:8825 upstream=http://127.0.0.1:8812 hands=off$" "$logs" || ng "起きた時の行が無い"

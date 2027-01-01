@@ -1,5 +1,5 @@
 # resource-scheduler-view の芯: server（crates/server）と画面が使う物を置く所。
-# 画面を持たず、async でもない。今あるのは、画面の名と版・画面に出す字（訳の鍵と値）・/api/board の答えの型。
+# 画面を持たず、async でもない。今あるのは、画面の名とバージョン・画面に出す字（訳の鍵と値）・/api/board の答えの型。
 # HTTP・時計・file には触れない。
 [package]
 name = "resource-scheduler-view-core"

@@ -3,7 +3,7 @@
 //! - 言語は、ブラウザの言葉で決める（[`Lang::from_browser`]。`ja` で始まれば日本語、ほかは英語）。
 //! - 差し込みは `{ $名 }` と書く（[`t_with`]）。
 //! - 引けない鍵は作りの誤り（試験と手元の debug の build で panic）。server が書いた訳（[`Text`]）と、resource-scheduler の
-//!   決まった字（種・流し方・状態）の知らない物は、そのまま出す（開いたままの画面が、版の新しい server の字を受けることが在る）。
+//!   決まった字（種・流し方・状態）の知らない物は、そのまま出す（開いたままの画面が、バージョンの新しい server の字を受けることが在る）。
 use resource_scheduler_view_core::text::{Arg, Text};
 
 /// 画面の言語。
@@ -36,7 +36,7 @@ impl Lang {
 /// 鍵・日本語・英語。
 pub const WORDS: &[(&str, &str, &str)] = &[
     // 上の帯
-    ("version", "版 { $version }", "Version { $version }"),
+    ("version", "バージョン { $version }", "Version { $version }"),
     ("views", "見方", "Views"),
     ("view-ring", "時計の輪", "Clock ring"),
     ("view-lanes", "時間の帯", "Time lanes"),
@@ -467,7 +467,7 @@ mod tests {
     fn 値を差し込む() {
         assert_eq!(
             t_with(Lang::Ja, "version", &[("version", "0.1.0")]),
-            "版 0.1.0"
+            "バージョン 0.1.0"
         );
         assert_eq!(
             t_with(Lang::En, "span", &[("from", "13:05"), ("until", "13:25")]),

@@ -4,7 +4,7 @@ Apple Container（`container` CLI）で、release の image を動かします�
 
 | 物 | 値 |
 |---|---|
-| image | `ghcr.io/uraitakahito/resource-scheduler-view:latest`（いちばん新しい版。版ごとの名 `ghcr.io/uraitakahito/resource-scheduler-view:v<version>` も在り、release に digest があります。arm64） |
+| image | `ghcr.io/uraitakahito/resource-scheduler-view:latest`（いちばん新しいバージョン。バージョンごとの名 `ghcr.io/uraitakahito/resource-scheduler-view:v<version>` も在り、release に digest があります。arm64） |
 | container | `resource-scheduler-view`（`127.0.0.1:8825` → 中の 8825。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | host のブラウザから `http://127.0.0.1:8825/`（画面） |
 | 読む先 | resource-scheduler の API（読むだけ。container からは `http://resource-scheduler.box:8080`） |
@@ -27,7 +27,7 @@ Apple Container（`container` CLI）で、release の image を動かします�
 
 ## 起こす
 
-初めて作る時の 2 行です。もう `resource-scheduler-view` の container が在る時は打ちません（名と口がぶつかって止まります）。止まっているだけなら下の「止める・起こし直す」の `container start`、版を替えるなら「版を上げる」です。`container system start` の後に打ちます。
+初めて作る時の 2 行です。もう `resource-scheduler-view` の container が在る時は打ちません（名と口がぶつかって止まります）。止まっているだけなら下の「止める・起こし直す」の `container start`、バージョンを替えるなら「バージョンを上げる」です。`container system start` の後に打ちます。
 
 ```sh
 container image pull ghcr.io/uraitakahito/resource-scheduler-view:latest
@@ -36,7 +36,7 @@ container run -d --name resource-scheduler-view -p 127.0.0.1:8825:8825 -m 200M -
 
 - resource-scheduler より先に起こしてもかまいません（起きる時には聞きません）。
 
-`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わります。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.2.0`）に替えて打ちます。起こした版は「確かめる」の 2 の `version` で見ます。
+`latest` は、いちばん新しいバージョン（rc でない）を指す名で、バージョンを出すたびに、release の workflow が終わった時に替わります。バージョンを決めて起こすなら、`latest` を `v<version>`（例 `v0.2.0`）に替えて打ちます。起こしたバージョンは「確かめる」の 2 の `version` で見ます。
 
 > [!WARNING]
 > `-p` には必ず `127.0.0.1:` を書きます。`-p 8825:8825` と書くと LAN に開きます。
@@ -50,12 +50,15 @@ container start resource-scheduler-view
 
 - host を起こし直すと止まったままになります。`container system start` の後に `container start resource-scheduler-view` を打ち、「確かめる」をします。
 
-## 版を上げる
+<!-- 前の見出し「版を上げる」へのリンク（出した release の文と、動かす環境の設定に在る）の着く所。消さない。 -->
+<div id="版を上げる"></div>
 
-新しい版は、GitHub の [release](https://github.com/uraitakahito/resource-scheduler-view/releases) に出ます。data を持たないので、写しも移行も要りません。止めてから起こすまでの間は、画面が開けません。
+## バージョンを上げる
 
-1. 今の版を見る: `curl -fsS http://127.0.0.1:8825/healthz` の `version`。
-2. [CHANGELOG.md](https://github.com/uraitakahito/resource-scheduler-view/blob/main/CHANGELOG.md) の、今の版より後から上げる版までの節を読みます。動かし方（image・設定・container の名・口）が変わる版は、その節に書いてあります。替える物があれば、5 の命令をそれに合わせます。
+新しいバージョンは、GitHub の [release](https://github.com/uraitakahito/resource-scheduler-view/releases) に出ます。data を持たないので、写しも移行も要りません。止めてから起こすまでの間は、画面が開けません。
+
+1. 今のバージョンを見る: `curl -fsS http://127.0.0.1:8825/healthz` の `version`。
+2. [CHANGELOG.md](https://github.com/uraitakahito/resource-scheduler-view/blob/main/CHANGELOG.md) の、今のバージョンより後から上げるバージョンまでの節を読みます。動かし方（image・設定・container の名・口）が変わるバージョンは、その節に書いてあります。替える物があれば、5 の命令をそれに合わせます。
 3. image を取り、digest を見ます:
 
    ```sh
@@ -63,7 +66,7 @@ container start resource-scheduler-view
    container image inspect ghcr.io/uraitakahito/resource-scheduler-view:latest | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
    ```
 
-   上げる版を決めて取るなら、`latest` を `v<version>` に替えます（5 も同じ字にします）。release の digest は、`container image inspect` の `variants` の中の `digest` に出ます（`container image list` に出る digest は、Apple Container が付ける別の値です）。無ければ、起こしません。
+   上げるバージョンを決めて取るなら、`latest` を `v<version>` に替えます（5 も同じ字にします）。release の digest は、`container image inspect` の `variants` の中の `digest` に出ます（`container image list` に出る digest は、Apple Container が付ける別の値です）。無ければ、起こしません。
 4. 止めて消します:
 
    ```sh
@@ -71,18 +74,18 @@ container start resource-scheduler-view
    container delete resource-scheduler-view
    ```
 
-5. 新しい版で、「起こす」の `container run` を打ちます（3 で `v<version>` を取ったなら、末尾の `latest` も同じ字に替えます）。
-6. 「確かめる」の 1〜5 をします。2 の `version` が上げた版なら、上がっています。
+5. 新しいバージョンで、「起こす」の `container run` を打ちます（3 で `v<version>` を取ったなら、末尾の `latest` も同じ字に替えます）。
+6. 「確かめる」の 1〜5 をします。2 の `version` が上げたバージョンなら、上がっています。
 7. 開いたままのブラウザの画面を読み込み直します。
 
 ## 戻す
 
-前の版で、「版を上げる」の 3〜7 をします（data を持たないので、戻す物はありません）。3 と 5 の `latest` は戻す先の版 `v<version>` に替えます（`latest` はいちばん新しい版を指すので、前の版になりません）。
+前のバージョンで、「バージョンを上げる」の 3〜7 をします（data を持たないので、戻す物はありません）。3 と 5 の `latest` は戻す先のバージョン `v<version>` に替えます（`latest` はいちばん新しいバージョンを指すので、前のバージョンになりません）。
 
 ## 確かめる
 
 1. `container list` で `resource-scheduler-view` が `running`。
-2. `curl -fsS http://127.0.0.1:8825/healthz` が `{"hands":"off","now":"…","status":"ok","version":"<version>","web":"built"}` の中身を返す（`version` が起こした版。`hands` は手の卓の入り切りで、入れていなければ `off`。**`web` が `built`**: 埋め込んだ画面が build した物。`placeholder` なら、画面の入っていない image）。これは resource-scheduler-view 自身が生きているかで、resource-scheduler には聞きません。
+2. `curl -fsS http://127.0.0.1:8825/healthz` が `{"hands":"off","now":"…","status":"ok","version":"<version>","web":"built"}` の中身を返す（`version` が起こしたバージョン。`hands` は手の卓の入り切りで、入れていなければ `off`。**`web` が `built`**: 埋め込んだ画面が build した物。`placeholder` なら、画面の入っていない image）。これは resource-scheduler-view 自身が生きているかで、resource-scheduler には聞きません。
 3. `lsof -nP -iTCP:8825 -sTCP:LISTEN` が `127.0.0.1:8825` だけを出す（`*:` で始まる行があれば LAN に開いている）。
 4. ブラウザで `http://127.0.0.1:8825/` を開き、題が「resource-scheduler-view」で、[画面](screen.md) が出る。「画面を起こせません」と出る時は、その後ろの訳を読みます（ブラウザが WebAssembly か WebGL2 を使えない、など）。何も出ない時は、`container logs resource-scheduler-view` を読みます。起きた時の行は `resource-scheduler-view <version> listen=0.0.0.0:8825 upstream=http://resource-scheduler.box:8080 hands=off` です。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
 5. `curl -fsS http://127.0.0.1:8825/api/board` が 200 で JSON を返し、`state`・`permits` などの節の `state` が `ready`（resource-scheduler を読めている）。`failed` なら、その節の `data.key` が訳です（`upstream-unreachable` なら、聞く先の設定と、resource-scheduler が起きているかを見ます。記録にも、聞けなかった操作の行が出ます）。答えには本物の様子（メンバーの Key・命令の形）が出るので、写しを公開する所に載せません。
@@ -149,7 +152,7 @@ curl -s http://127.0.0.1:18825/healthz
 # {"hands":"off","now":"…","status":"ok","version":"0.2.0","web":"built"}
 ```
 
-起きた時の記録の行には、版と待ち受ける所と聞く先と手の卓の入り切りが出ます。
+起きた時の記録の行には、バージョンと待ち受ける所と聞く先と手の卓の入り切りが出ます。
 
 ```text
 resource-scheduler-view 0.2.0 listen=127.0.0.1:18825 upstream=http://127.0.0.1:8812 hands=off

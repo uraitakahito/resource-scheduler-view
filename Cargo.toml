@@ -1,5 +1,5 @@
 # CPU の割り当てのスケジューラー（resource-scheduler）の今の様子を見せる画面と、それを配るサーバー（resource-scheduler-view-server）。
-# server は crates/server、server と画面の両方が使う物（名と版・画面に出す字・/api/board の答えの型）は crates/core。
+# server は crates/server、server と画面の両方が使う物（名とバージョン・画面に出す字・/api/board の答えの型）は crates/core。
 # resource-scheduler を呼ぶ client は crates/resource-scheduler-client（resource-scheduler の定義から ci/gen.sh が作る。手で直さない）。
 # 画面（WebAssembly）は crates/screen。ci/build-web.sh が build して、server に埋め込む。
 [workspace]
@@ -10,7 +10,7 @@ default-members = ["crates/server", "crates/core", "crates/screen"]
 resolver = "3"
 
 [workspace.package]
-# 版はここだけに書く（上げ方は docs/src/release.md）。
+# バージョンはここだけに書く（上げ方は docs/src/release.md）。
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"

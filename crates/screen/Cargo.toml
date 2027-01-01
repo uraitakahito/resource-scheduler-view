@@ -16,7 +16,7 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# 画面の名と版・/api/board の答えの型（Board）。
+# 画面の名とバージョン・/api/board の答えの型（Board）。
 resource-scheduler-view-core = { path = "../core" }
 # /api/board の答えを読む。
 serde_json = "1"
