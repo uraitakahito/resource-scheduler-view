@@ -15,6 +15,7 @@ pub struct Page {
     doc: Document,
     band: Element,
     note: Element,
+    no_canvas: Element,
     list: Element,
     canvas: Element,
     licenses: Element,
@@ -30,6 +31,7 @@ impl Page {
         Ok(Self {
             band: get("band")?,
             note: get("note")?,
+            no_canvas: get("no-canvas")?,
             list: get("list")?,
             canvas: get("screen")?,
             licenses: get("licenses")?,
@@ -72,6 +74,11 @@ impl Page {
                 self.note.remove_attribute("hidden")?;
             }
             None => self.note.set_attribute("hidden", "")?,
+        }
+        // 絵を描けない時は、訳を出す（一覧は、そのまま出す）。
+        if screen.no_canvas {
+            self.no_canvas.set_text_content(Some(t(lang, "canvas-off")));
+            self.no_canvas.remove_attribute("hidden")?;
         }
         self.list.set_text_content(None);
         if let Some(board) = screen.board() {

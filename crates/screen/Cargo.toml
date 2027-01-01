@@ -30,8 +30,9 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 # HTML を組む所（Document・Element・HtmlElement・Node・DomStringMap）・出来事（Event・MouseEvent・EventTarget）・
 # 誤りを console に出す（console）・ブラウザの言葉（Navigator）・URL と履歴（Location・History）・
-# 同じ源の /api/board を読む fetch（Response）・canvas と WebGL2（HtmlCanvasElement・WebGl2RenderingContext ほか）。
+# 同じ源の /api/board を読む fetch（Response。待つ上限は AbortSignal・RequestInit）・canvas と WebGL2（HtmlCanvasElement・WebGl2RenderingContext ほか）。
 web-sys = { version = "0.3", features = [
+  "AbortSignal",
   "Document",
   "DomStringMap",
   "Element",
@@ -44,6 +45,7 @@ web-sys = { version = "0.3", features = [
   "MouseEvent",
   "Navigator",
   "Node",
+  "RequestInit",
   "Response",
   "WebGl2RenderingContext",
   "WebGlBuffer",

@@ -6,6 +6,10 @@ use crate::words::{Lang, t, t_with};
 /// 読み直す間（ミリ秒）。server の控えの短い方（5 秒）と同じ。
 pub const REFRESH_MS: i32 = 5_000;
 
+/// 1 度の読みを待つ上限（ミリ秒）。画面のサーバーは 5 秒で答えを切るので、それより長く取る。
+/// 過ぎたら、答えが無い（[`Failure::Unreachable`]）と見る（つながったまま固まったサーバーで、古い物を黙って出し続けない）。
+pub const FETCH_TIMEOUT_MS: u32 = 8_000;
+
 /// 見方。path で決まる。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -81,6 +85,8 @@ impl Failure {
 pub struct Status {
     pub lang: &'static str,
     pub view: &'static str,
+    /// 絵を描けるか（`on`・`off`。WebGL2 を使えなければ `off` で、字の一覧だけを出す）。
+    pub canvas: &'static str,
     /// `loading`（まだ読めていない）・`ready`・`stale`（読み直せず、前の物を出している）・`failed`。
     pub board: &'static str,
     /// 今の割り当て・先の割り当て・流れている回・頼み・知らせの数（読めていない節は空）。
@@ -98,6 +104,8 @@ pub struct Status {
 pub struct Screen {
     pub lang: Lang,
     pub view: View,
+    /// 絵を描けない（WebGL2 を使えない）。
+    pub no_canvas: bool,
     board: Option<Board>,
     failure: Option<Failure>,
     /// 出した頼みの番号と、使った答えの番号（遅れて届いた古い答えを捨てる）。
@@ -185,6 +193,7 @@ impl Screen {
         Status {
             lang: self.lang.id(),
             view: self.view.id(),
+            canvas: if self.no_canvas { "off" } else { "on" },
             board: match (board, self.failure) {
                 (None, None) => "loading",
                 (None, Some(_)) => "failed",
@@ -383,8 +392,8 @@ pub(crate) mod tests {
         assert!(screen.answered(id, Ok(body())));
         let status = screen.status();
         assert_eq!(
-            (status.lang, status.view, status.board),
-            ("ja", "ring", "ready")
+            (status.lang, status.view, status.canvas, status.board),
+            ("ja", "ring", "on", "ready")
         );
         assert_eq!(
             [

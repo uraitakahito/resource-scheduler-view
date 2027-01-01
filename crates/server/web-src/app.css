@@ -96,6 +96,18 @@ body {
   height: 100%;
 }
 
+/* 絵を描けない時（WebGL2 を使えない）の訳。canvas を隠し、真ん中に出す。 */
+body[data-canvas="off"] #screen {
+  display: none;
+}
+
+#no-canvas {
+  margin: 0;
+  padding: 20vh 24px 0;
+  color: var(--mute);
+  text-align: center;
+}
+
 #note {
   position: absolute;
   left: 16px;

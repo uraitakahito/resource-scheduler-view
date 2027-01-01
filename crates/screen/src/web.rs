@@ -2,10 +2,11 @@
 //!
 //! ここは薄い層:
 //! - ブラウザの言葉（`navigator.language`）と path（`location.pathname`）を、状態（[`Screen`]）に渡す。戻る・進む（`popstate`）でも。
-//! - `/api/board` を、開いた時と 5 秒ごとに、同じ源の fetch で読む（CSP の `connect-src 'self'`）。
+//! - `/api/board` を、開いた時と 5 秒ごとに、同じ源の fetch で読む（CSP の `connect-src 'self'`。待つのは 8 秒まで）。
+//! - WebGL2 を使えないブラウザでも起きる（絵の代わりに訳を出し、字の一覧は出す）。
 //! - 見方の tab を押したら、読み込み直さずに見方を替え、履歴に積む（`pushState`）。新しいタブで開く押し方は、ブラウザに任せる。
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。
-//! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-board`・`data-permits`・
+//! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-board`・`data-permits`・
 //!   `data-upcoming`・`data-runs`・`data-asks`・`data-notices`・`data-load`・`data-quads`。ブラウザの試験が読む）。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
@@ -21,14 +22,15 @@ use web_sys::{Element, HtmlCanvasElement, MouseEvent};
 use crate::gl::Painter;
 use crate::page::Page;
 use crate::paint::{base, floats};
-use crate::state::{Failure, REFRESH_MS, Screen, View};
+use crate::state::{FETCH_TIMEOUT_MS, Failure, REFRESH_MS, Screen, View};
 use crate::words::Lang;
 
 /// 画面とブラウザのつなぎ。
 struct Shell {
     screen: Screen,
     page: Page,
-    painter: Painter,
+    /// 絵の描き手。WebGL2 を使えなければ無い（字の一覧だけを出す）。
+    painter: Option<Painter>,
     /// 描いた四角の数。
     quads: usize,
 }
@@ -45,10 +47,18 @@ pub fn start() -> Result<(), JsValue> {
         .get_element_by_id("screen")
         .ok_or("#screen が無い")?
         .dyn_into()?;
+    // WebGL2 を使えなくても、画面は起こす（絵の代わりに訳を出し、字の一覧は出す）。
+    let painter = Painter::new(canvas)
+        .inspect_err(|error| {
+            web_sys::console::warn_2(&JsValue::from_str("絵を描けない"), error);
+        })
+        .ok();
+    let mut screen = Screen::new(lang, &path());
+    screen.no_canvas = painter.is_none();
     let shell = Rc::new(RefCell::new(Shell {
-        screen: Screen::new(lang, &path()),
+        screen,
         page: Page::find(doc.clone())?,
-        painter: Painter::new(canvas)?,
+        painter,
         quads: 0,
     }));
     render(&shell);
@@ -148,7 +158,12 @@ async fn fetch(url: &str) -> Result<Vec<u8>, Failure> {
         Failure::Unreachable
     };
     let window = web_sys::window().ok_or(Failure::Unreachable)?;
-    let response: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
+    // 待つ上限。過ぎたら fetch が断られ、答えが無いと見る。
+    let init = web_sys::RequestInit::new();
+    init.set_signal(Some(&web_sys::AbortSignal::timeout_with_u32(
+        FETCH_TIMEOUT_MS,
+    )));
+    let response: web_sys::Response = JsFuture::from(window.fetch_with_str_and_init(url, &init))
         .await
         .map_err(unreachable)?
         .dyn_into()
@@ -175,16 +190,18 @@ fn render(shared: &Shared) {
 
 /// canvas を描き直し、`data-` の欄を書く。
 fn paint(shell: &mut Shell) {
-    let (width, height) = shell.painter.css_size();
-    let quads = shell
-        .screen
-        .board()
-        .map(|board| base(board, width, height))
-        .unwrap_or_default();
-    let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
-    shell.painter.load(&floats(&quads), ratio);
-    shell.painter.draw(js_sys::Date::now() / 1000.0);
-    shell.quads = quads.len();
+    if let Some(painter) = &mut shell.painter {
+        let (width, height) = painter.css_size();
+        let quads = shell
+            .screen
+            .board()
+            .map(|board| base(board, width, height))
+            .unwrap_or_default();
+        let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+        painter.load(&floats(&quads), ratio);
+        painter.draw(js_sys::Date::now() / 1000.0);
+        shell.quads = quads.len();
+    }
     write(shell);
 }
 
@@ -209,6 +226,7 @@ fn write(shell: &Shell) {
     for (name, value) in [
         ("lang", status.lang),
         ("view", status.view),
+        ("canvas", status.canvas),
         ("board", status.board),
         ("permits", status.permits.as_str()),
         ("upcoming", status.upcoming.as_str()),

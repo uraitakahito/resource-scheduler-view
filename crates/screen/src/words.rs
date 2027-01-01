@@ -287,6 +287,11 @@ pub const WORDS: &[(&str, &str, &str)] = &[
         "CPU の割り当ての今の様子の絵。同じ中身を、横の一覧に字で出している",
         "A picture of the current CPU permits. The list beside it shows the same in text",
     ),
+    (
+        "canvas-off",
+        "このブラウザでは絵を描けません（WebGL2 を使えない）。同じ中身を、一覧に字で出しています",
+        "This browser cannot draw the picture (no WebGL2). The list shows the same in text",
+    ),
     ("licenses", "許しの文", "Licenses"),
 ];
 

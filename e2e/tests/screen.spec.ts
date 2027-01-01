@@ -14,6 +14,8 @@ test('入口は時計の輪で、/api/board を読み、一覧に全ての節を
   await expect(page).toHaveTitle('resource-scheduler-view');
   await expect(body(page)).toHaveAttribute('data-view', 'ring');
   await expect(body(page)).toHaveAttribute('data-lang', 'ja');
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  await expect(page.locator('#no-canvas')).toBeHidden();
   await expect(body(page)).toHaveAttribute('data-board', 'ready');
   await expect(body(page)).toHaveAttribute('data-permits', '2');
   await expect(body(page)).toHaveAttribute('data-upcoming', '2');
@@ -101,6 +103,22 @@ test.describe('英語のブラウザ', () => {
     await expect(page.locator(`${group('notices')} .row .body`)).toHaveText('A request expired');
     expect(problems).toEqual([]);
   });
+});
+
+test('WebGL2 を使えないブラウザでも起き、絵の代わりに訳を出して、一覧は全て出す', async ({ page }) => {
+  const problems = collectProblems(page);
+  // WebGL2 を取れないブラウザの代わり。
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await openReady(page);
+  await expect(body(page)).toHaveAttribute('data-canvas', 'off');
+  await expect(body(page)).toHaveAttribute('data-board', 'ready');
+  await expect(page.locator('#no-canvas')).toHaveText(/このブラウザでは絵を描けません/);
+  await expect(page.locator('canvas#screen')).toBeHidden();
+  await expect(page.locator('#list section')).toHaveCount(8);
+  await expect(page.locator('#band a[data-view]')).toHaveCount(2);
+  expect(problems).toEqual([]);
 });
 
 test('画面のサーバーが答えなくなると、前に読めた物を残して訳を出し、戻れば消える', async ({ page }) => {
