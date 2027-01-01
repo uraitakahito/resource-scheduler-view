@@ -43,6 +43,9 @@ struct Shell {
 
 type Shared = Rc<RefCell<Shell>>;
 
+/// こまごとに呼ぶ聞き手。
+type Tick = Closure<dyn FnMut()>;
+
 /// 画面を起こす。
 #[wasm_bindgen]
 pub fn start() -> Result<(), JsValue> {
@@ -115,7 +118,7 @@ pub fn start() -> Result<(), JsValue> {
     click.forget();
 
     // 動く物（脈・粒）が在る間は、こまごとに描き直す。
-    let again: Rc<RefCell<Option<Closure<dyn FnMut()>>>> = Rc::new(RefCell::new(None));
+    let again: Rc<RefCell<Option<Tick>>> = Rc::new(RefCell::new(None));
     let next = Closure::<dyn FnMut()>::new({
         let (shell, again) = (shell.clone(), again.clone());
         move || {
@@ -211,7 +214,7 @@ fn render(shared: &Shared) {
 }
 
 /// 次のこまで `next` を呼ぶように頼む。
-fn request(next: Option<&Closure<dyn FnMut()>>) {
+fn request(next: Option<&Tick>) {
     let (Some(window), Some(next)) = (web_sys::window(), next) else {
         return;
     };
