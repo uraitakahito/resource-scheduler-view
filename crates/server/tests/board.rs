@@ -198,10 +198,10 @@ async fn 過ぎた分は_窓より前に始まった回も読み_窓に掛かる
         Reply::Json(json!({
             "now": ago(0), "permits": [],
             "runs": [
-                // 窓（直近 20 分）より前に始まり、窓の中で終わった。
+                // 窓（直近 30 分）より前に始まり、窓の中で終わった。
                 past_run("run-long-ended-inside", 45, 5),
                 // 窓より前に終わった。
-                past_run("run-ended-before", 60, 30),
+                past_run("run-ended-before", 60, 40),
                 past_run("run-inside", 10, 9),
             ],
         })),
@@ -212,7 +212,7 @@ async fn 過ぎた分は_窓より前に始まった回も読み_窓に掛かる
     let past = board.past.ready().unwrap();
     let ids: Vec<_> = past.runs.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["run-long-ended-inside", "run-inside"]);
-    // 読む窓は、画面に出す窓（20 分）より 2 時間前から（resource-scheduler は、始まりが窓の中の回だけを返す）。
+    // 読む窓は、画面に出す窓（30 分）より 2 時間前から（resource-scheduler は、始まりが窓の中の回だけを返す）。
     let seen = fake.seen();
     let history = seen
         .iter()

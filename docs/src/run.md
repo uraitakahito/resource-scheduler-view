@@ -2,9 +2,6 @@
 
 Apple Container（`container` CLI）で、release の image を動かします。host（resource-scheduler-view を動かす環境）の `127.0.0.1` だけに出し、LAN にもインターネットにも開きません。
 
-> [!NOTE]
-> まだ release は出していません（版は `0.1.0` で、tag はまだ打っていません）。`ghcr.io` に image が無い間は、下の「手元で試す」のとおり、`cargo run` か、手元で build した image で起こします。「起こす」から「戻す」までは、初めの release の後の手順です。
-
 | 物 | 値 |
 |---|---|
 | image | `ghcr.io/uraitakahito/resource-scheduler-view:latest`（いちばん新しい版。版ごとの名 `ghcr.io/uraitakahito/resource-scheduler-view:v<version>` も在り、release に digest があります。arm64） |

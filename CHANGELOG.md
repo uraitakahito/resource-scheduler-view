@@ -4,6 +4,12 @@
 
 ## 未公開
 
+- まだ無い。
+
+## 0.1.0
+
+初めの版。見方は 2 つ（時計の輪・時間の帯）。読むだけで、resource-scheduler には書かない。
+
 - 骨を置く（AI-138）。画面を配る server（`/healthz`・画面の file・アクセス制御）と、CI・image・docs。
   - 動かし方: image `ghcr.io/uraitakahito/resource-scheduler-view`・container の名 `resource-scheduler-view`・口 `127.0.0.1:8825`。設定は `RESOURCE_SCHEDULER_VIEW_LISTEN` と、下の `RESOURCE_SCHEDULER_VIEW_UPSTREAM_URL`。
 - resource-scheduler を読む（AI-138）。見せる先の要る版は resource-scheduler 0.4.0（定義を取った版）。

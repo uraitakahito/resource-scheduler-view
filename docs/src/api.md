@@ -115,7 +115,7 @@ resource-scheduler の読む操作 8 つ（`GetState`・`GetLines`・`ListPermit
   },
   "past": {
     "state": "ready",
-    "data": {"from": 1798796585000, "until": 1798797785000, "permits": [], "runs": []}
+    "data": {"from": 1798795985000, "until": 1798797785000, "permits": [], "runs": []}
   }
 }
 ```
